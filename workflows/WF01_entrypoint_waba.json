@@ -1,0 +1,157 @@
+{
+  "name": "WF01 — Entrypoint WABA",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-get",
+      "name": "Webhook GET /whatsapp (verificación Meta)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 200],
+      "webhookId": "wf01-verify"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
+          "conditions": [
+            {
+              "id": "verify-token-match",
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "rightValue": "={{ $env.WABA_VERIFY_TOKEN }}",
+              "operator": {"type": "string", "operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-verify",
+      "name": "IF token coincide",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Webhook GET /whatsapp (verificación Meta)').item.json.query['hub.challenge'] }}",
+        "options": {"responseCode": 200}
+      },
+      "id": "resp-verify-ok",
+      "name": "Responder challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 120]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "forbidden",
+        "options": {"responseCode": 403}
+      },
+      "id": "resp-verify-fail",
+      "name": "Rechazar verify",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 280]
+    },
+
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-post",
+      "name": "Webhook POST /whatsapp (mensajes)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 500],
+      "webhookId": "wf01-msg"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {"responseCode": 200}
+      },
+      "id": "resp-post-200",
+      "name": "Responder 200 a Meta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [440, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrae datos mínimos del payload WABA.\n// Si no es un mensaje real (status update, delivery receipt, etc.) corta aquí\n// — Meta reenvía muchos eventos que no son mensajes.\nconst body = $input.first().json.body || $input.first().json;\nconst entry = (body.entry && body.entry[0]) || {};\nconst change = (entry.changes && entry.changes[0]) || {};\nconst value = change.value || {};\nconst msg = (value.messages && value.messages[0]) || null;\n\nif (!msg) {\n  return [];\n}\n\nconst contacto = (value.contacts && value.contacts[0]) || {};\nconst nombre_perfil = (contacto.profile && contacto.profile.name) || '';\nconst de = msg.from || '';\nconst tipo = msg.type || '';\nconst texto = (msg.text && msg.text.body) || '';\nconst imagen_id = (msg.image && msg.image.id) || '';\nconst audio_id = (msg.audio && msg.audio.id) || '';\nconst phone_number_id = (value.metadata && value.metadata.phone_number_id) || '';\nconst wa_message_id = msg.id || '';\nconst timestamp = msg.timestamp || '';\n\nreturn [{\n  json: {\n    de,\n    nombre_perfil,\n    tipo,\n    texto,\n    imagen_id,\n    audio_id,\n    phone_number_id,\n    wa_message_id,\n    timestamp,\n  },\n}];\n"
+      },
+      "id": "code-extract",
+      "name": "Extraer mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 600]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "={{ $env.WEBHOOK_URL }}webhook/wf02-router",
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify($json) }}",
+        "options": {
+          "timeout": 30000,
+          "response": {"response": {"neverError": true, "responseFormat": "autodetect"}}
+        }
+      },
+      "id": "http-to-wf02",
+      "name": "Forward a WF02 (router)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [920, 600]
+    }
+  ],
+  "connections": {
+    "Webhook GET /whatsapp (verificación Meta)": {
+      "main": [[{"node": "IF token coincide", "type": "main", "index": 0}]]
+    },
+    "IF token coincide": {
+      "main": [
+        [{"node": "Responder challenge", "type": "main", "index": 0}],
+        [{"node": "Rechazar verify", "type": "main", "index": 0}]
+      ]
+    },
+    "Webhook POST /whatsapp (mensajes)": {
+      "main": [[
+        {"node": "Responder 200 a Meta", "type": "main", "index": 0},
+        {"node": "Extraer mensaje", "type": "main", "index": 0}
+      ]]
+    },
+    "Extraer mensaje": {
+      "main": [[{"node": "Forward a WF02 (router)", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "descripcion": "Entrypoint del bot. Responsabilidades MINIMAS: verificar webhook Meta (GET), acusar recibo inmediato del mensaje (POST → 200), extraer payload WABA a forma canónica, y forwardear a WF02 que tiene toda la lógica. No lee Sheets, no llama OpenAI, no envía WA. Mantener pequeño.",
+    "gotchas_aplicados": [
+      "#5 URL del HTTP Request usa prefijo = con {{ $env.X }}",
+      "neverError=true en el forward para que un WF02 caído no rompa la respuesta a Meta"
+    ]
+  }
+}

@@ -1,0 +1,243 @@
+{
+  "name": "WF02 — Router de Roles (Camila)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "wf02-router",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-router",
+      "name": "Webhook interno (desde WF01)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 400],
+      "webhookId": "wf02-router"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {"responseCode": 200}
+      },
+      "id": "resp-200",
+      "name": "Responder 200 a WF01",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [440, 400]
+    },
+
+    {
+      "parameters": {
+        "jsCode": "// Carga contexto común: CONFIGURACION + ESTILISTAS + CLIENTAS desde Sheets.\n// Patrón JWT Service Account firmado aquí mismo (gotchas #2 y #4).\nconst _crypto = require('crypto');\n\nfunction toB64U(b) {\n  const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64');\n  return s.split('+').join('-').split('/').join('_').split('=').join('');\n}\n\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const header = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const claim = toB64U(JSON.stringify({\n    iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL,\n    scope: 'https://www.googleapis.com/auth/spreadsheets',\n    aud: 'https://oauth2.googleapis.com/token',\n    iat: now,\n    exp: now + 3600,\n  }));\n  const pk = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256');\n  signer.update(header + '.' + claim);\n  const jwt = header + '.' + claim + '.' + toB64U(signer.sign(pk));\n  const r = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://oauth2.googleapis.com/token',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n    body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt,\n  });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nasync function readSheet(token, sid, range) {\n  const r = await this.helpers.httpRequest({\n    method: 'GET',\n    url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/' + encodeURIComponent(range),\n    headers: { Authorization: 'Bearer ' + token },\n    json: true,\n  });\n  return (r && r.values) || [];\n}\n\nfunction rowsToObjects(rows) {\n  if (!rows || rows.length < 2) return [];\n  const headers = rows[0];\n  return rows.slice(1).map(r => {\n    const o = {};\n    headers.forEach((h, i) => { o[h] = r[i] || ''; });\n    return o;\n  });\n}\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\n\n// batch 3 lecturas — gotcha #13 (cachear/batchear Sheets)\nconst [cfgRows, estilistasRows, clientasRows] = await Promise.all([\n  readSheet.call(this, token, sid, 'CONFIGURACION!A2:B'),\n  readSheet.call(this, token, sid, 'ESTILISTAS!A1:J'),\n  readSheet.call(this, token, sid, 'CLIENTAS!A1:K'),\n]);\n\nconst config = {};\nfor (const f of cfgRows) {\n  if (f[0]) config[f[0]] = f[1] || '';\n}\n\nconst estilistas = rowsToObjects(estilistasRows);\nconst clientas = rowsToObjects(clientasRows);\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    contexto: { config, estilistas, clientas },\n  },\n}];\n"
+      },
+      "id": "code-contexto",
+      "name": "Cargar contexto (Sheets)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 400]
+    },
+
+    {
+      "parameters": {
+        "jsCode": "// Clasifica el rol del remitente según su teléfono.\n// Prioridad: ESTILISTA (incluye rol=dueña) > CLIENTA > NO_REGISTRADA.\nconst j = $input.first().json;\nconst de = (j.de || '').replace(/\\D/g, '');\nconst { estilistas = [], clientas = [] } = j.contexto || {};\n\nfunction normalizar(tel) {\n  return String(tel || '').replace(/\\D/g, '');\n}\n\nfunction buscar(lista, campoTel = 'telefono') {\n  return lista.find(x => x.activo !== 'false' && normalizar(x[campoTel]) && (\n    normalizar(x[campoTel]).endsWith(de) || de.endsWith(normalizar(x[campoTel]))\n  ));\n}\n\nconst estilista = buscar(estilistas);\nlet rol, usuario;\nif (estilista) {\n  const esDuena = String(estilista.rol || '').toLowerCase().includes('dueñ') || String(estilista.rol || '').toLowerCase() === 'dueña';\n  rol = esDuena ? 'DUENA' : 'ESTILISTA';\n  usuario = estilista;\n} else {\n  const clienta = buscar(clientas);\n  if (clienta) {\n    rol = 'CLIENTA';\n    usuario = clienta;\n  } else {\n    rol = 'NO_REGISTRADA';\n    usuario = { telefono: de, nombre: j.nombre_perfil || '' };\n  }\n}\n\nreturn [{ json: { ...j, rol, usuario } }];\n"
+      },
+      "id": "code-clasificar",
+      "name": "Clasificar rol",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 400]
+    },
+
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
+                "conditions": [{"id": "r-duena", "leftValue": "={{ $json.rol }}", "rightValue": "DUENA", "operator": {"type": "string", "operation": "equals"}}],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "DUEÑA"
+            },
+            {
+              "conditions": {
+                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
+                "conditions": [{"id": "r-estilista", "leftValue": "={{ $json.rol }}", "rightValue": "ESTILISTA", "operator": {"type": "string", "operation": "equals"}}],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "ESTILISTA"
+            },
+            {
+              "conditions": {
+                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
+                "conditions": [{"id": "r-clienta", "leftValue": "={{ $json.rol }}", "rightValue": "CLIENTA", "operator": {"type": "string", "operation": "equals"}}],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "CLIENTA"
+            },
+            {
+              "conditions": {
+                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
+                "conditions": [{"id": "r-nuevo", "leftValue": "={{ $json.rol }}", "rightValue": "NO_REGISTRADA", "operator": {"type": "string", "operation": "equals"}}],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "NO_REGISTRADA"
+            }
+          ]
+        },
+        "options": {"fallbackOutput": "extra", "renameFallbackOutput": "fallback"}
+      },
+      "id": "switch-rol",
+      "name": "Switch por rol",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3.2,
+      "position": [1160, 400]
+    },
+
+    {
+      "parameters": {
+        "jsCode": "// Stub — Agente DUEÑA. Se fleshearea en Sesión 6+.\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst nombre = (j.usuario && j.usuario.nombre) || 'jefa';\nreturn [{ json: { ...j, respuesta_texto: `Hola ${nombre}, soy ${asist}. Tu panel de dueña aún está en construcción — pronto vas a poder ver caja, agenda y reportes desde acá. (stub DUEÑA)` } }];\n"
+      },
+      "id": "agente-duena",
+      "name": "Agente DUEÑA (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 160]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stub — Agente ESTILISTA. Se fleshearea en Sesión 5+.\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst nombre = (j.usuario && j.usuario.nombre) || 'estilista';\nreturn [{ json: { ...j, respuesta_texto: `Hola ${nombre}, soy ${asist}. Te recibo bien — pronto vas a poder marcar servicios completados, bloquear tu agenda y ver tus citas del día desde acá. (stub ESTILISTA)` } }];\n"
+      },
+      "id": "agente-estilista",
+      "name": "Agente ESTILISTA (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 340]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stub — Agente CLIENTA. Se fleshearea en Sesión 4 (OpenAI + tools).\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst salon = cfg.SALON_NOMBRE || 'el salón';\nconst nombre = (j.usuario && j.usuario.nombre) || 'vecina';\nreturn [{ json: { ...j, respuesta_texto: `Hola ${nombre}, soy ${asist} del ${salon}. Ya te tengo registrada. En unos días podrás consultar disponibilidad y reservar tu próxima cita por este mismo chat. (stub CLIENTA)` } }];\n"
+      },
+      "id": "agente-clienta",
+      "name": "Agente CLIENTA (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 520]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Stub — Agente NO_REGISTRADA. Bienvenida estándar + CTA de primera reserva.\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst salon = cfg.SALON_NOMBRE || 'el salón';\nconst saludo = cfg.MENSAJE_BIENVENIDA || `¡Hola! Soy ${asist}, la asistente virtual de ${salon}. Todavía no te tengo registrada. Contame tu nombre completo y qué servicio te gustaría reservar para armarte tu ficha.`;\nreturn [{ json: { ...j, respuesta_texto: saludo } }];\n"
+      },
+      "id": "agente-nuevo",
+      "name": "Agente NO_REGISTRADA (stub)",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 700]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Fallback del switch (no debería ejecutarse nunca, pero gotcha #6).\nconst j = $input.first().json;\nreturn [{ json: { ...j, respuesta_texto: 'Disculpa, no pude procesar tu mensaje. El equipo ya fue avisado.' } }];\n"
+      },
+      "id": "agente-fallback",
+      "name": "Agente fallback",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1400, 880]
+    },
+
+    {
+      "parameters": {
+        "jsCode": "// Guarda el mensaje entrante + la respuesta en /tmp/state/hist_{telefono}.json.\n// Auto-expire 30 min implícito: si el archivo tiene > 30 min, empezamos desde cero.\nconst fs = require('fs');\nconst path = require('path');\n\nconst j = $input.first().json;\nconst de = (j.de || '').replace(/\\D/g, '');\nconst respuesta = j.respuesta_texto || '';\nconst ahora = Date.now();\nconst TTL_MS = 30 * 60 * 1000;\n\nconst dir = '/tmp/state';\ntry { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}\nconst archivo = path.join(dir, `hist_${de}.json`);\n\nlet hist = { mensajes: [], actualizado: ahora };\ntry {\n  const raw = fs.readFileSync(archivo, 'utf8');\n  const prev = JSON.parse(raw);\n  if (prev && prev.actualizado && (ahora - prev.actualizado) < TTL_MS) {\n    hist = prev;\n  }\n} catch (e) {\n  // archivo no existe o corrupto — arrancamos de cero\n}\n\nhist.mensajes.push({ t: ahora, de: 'user', texto: j.texto || '' });\nhist.mensajes.push({ t: ahora, de: 'assistant', texto: respuesta });\n// mantener solo últimos 20 turns\nif (hist.mensajes.length > 40) hist.mensajes = hist.mensajes.slice(-40);\nhist.actualizado = ahora;\n\ntry { fs.writeFileSync(archivo, JSON.stringify(hist)); } catch (e) {}\n\nreturn [{ json: j }];\n"
+      },
+      "id": "code-historial",
+      "name": "Guardar historial",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1700, 400]
+    },
+
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WABA_PHONE_NUMBER_ID }}/messages",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Authorization", "value": "=Bearer {{ $env.WABA_ACCESS_TOKEN }}"},
+            {"name": "Content-Type", "value": "application/json"}
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.de, type: 'text', text: { body: $json.respuesta_texto, preview_url: false } }) }}",
+        "options": {
+          "response": {"response": {"neverError": true, "responseFormat": "autodetect"}}
+        }
+      },
+      "id": "http-waba-send",
+      "name": "Enviar WA",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1940, 400]
+    }
+  ],
+  "connections": {
+    "Webhook interno (desde WF01)": {
+      "main": [[
+        {"node": "Responder 200 a WF01", "type": "main", "index": 0},
+        {"node": "Cargar contexto (Sheets)", "type": "main", "index": 0}
+      ]]
+    },
+    "Cargar contexto (Sheets)": {
+      "main": [[{"node": "Clasificar rol", "type": "main", "index": 0}]]
+    },
+    "Clasificar rol": {
+      "main": [[{"node": "Switch por rol", "type": "main", "index": 0}]]
+    },
+    "Switch por rol": {
+      "main": [
+        [{"node": "Agente DUEÑA (stub)", "type": "main", "index": 0}],
+        [{"node": "Agente ESTILISTA (stub)", "type": "main", "index": 0}],
+        [{"node": "Agente CLIENTA (stub)", "type": "main", "index": 0}],
+        [{"node": "Agente NO_REGISTRADA (stub)", "type": "main", "index": 0}],
+        [{"node": "Agente fallback", "type": "main", "index": 0}]
+      ]
+    },
+    "Agente DUEÑA (stub)":        {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
+    "Agente ESTILISTA (stub)":    {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
+    "Agente CLIENTA (stub)":      {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
+    "Agente NO_REGISTRADA (stub)":{"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
+    "Agente fallback":            {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
+    "Guardar historial": {
+      "main": [[{"node": "Enviar WA", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "descripcion": "Router central. Recibe de WF01, carga contexto (CONFIG+ESTILISTAS+CLIENTAS via JWT), clasifica rol con prioridad ESTILISTA > CLIENTA > NO_REGISTRADA, dispatcha a uno de 4 agentes (hoy todos stubs), guarda historial en /tmp/state, envía WA. Los agentes se fleshean uno por sesión.",
+    "gotchas_aplicados": [
+      "#2 GOOGLE_PRIVATE_KEY con \\n literales",
+      "#4 NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path",
+      "#5 URL Graph con prefijo =",
+      "#6 Switch con fallbackOutput='extra' y fallback renombrado",
+      "#11 historial con TTL de 30 min (auto-expire implícito al leer)",
+      "#13 batch read de Sheets (Promise.all) para minimizar rate limit"
+    ]
+  }
+}

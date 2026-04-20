@@ -6,8 +6,9 @@ Exports sanitizados de los workflows del sistema. Importables en n8n 1.91+ vía 
 
 | ID | Nombre | Estado | Propósito |
 |---|---|---|---|
-| WF01 | Hola Mundo (Camila) | ✅ Sesión 2 | Validación end-to-end: webhook WABA → Sheets → WABA send. Sin agentes. |
-| WF02 | Agente por rol (router) | ⏳ Sesión 3+ | Cerebro multi-agente (Dueña / Estilista / Clienta / no registrada) |
+| WF01 | Entrypoint WABA | ✅ Sesión 2, refactor Sesión 3 | Solo recibe webhook Meta (verify + msg), parsea payload, forwardea a WF02 |
+| WF02 | Router de Roles (Camila) | ✅ Sesión 3 (shell con 4 stubs) | Carga contexto, clasifica rol, dispatcha a agente, guarda historial, envía WA |
+| WF02+ | Agente CLIENTA (OpenAI + tools) | ⏳ Sesión 4 | Fleshout del stub CLIENTA con OpenAI + `consultar_disponibilidad` |
 | WF03 | Agenda (disponibilidad + reservas) | ⏳ | Motor conversacional de reserva |
 | WF04 | Recordatorios de cita | ⏳ | Scheduler 24h/2h antes |
 | WF05 | Verificación de pago con Vision | ⏳ | Comprobantes de transferencia |
@@ -19,16 +20,20 @@ Exports sanitizados de los workflows del sistema. Importables en n8n 1.91+ vía 
 | WF12 | Renovación token Meta | ⏳ | Alerta si token WABA/IG < 10 días |
 | WF15 | Métricas diarias | ⏳ | 23:50 — escribe METRICAS_USO |
 
-## Importar WF01 en n8n
+## Importar WF01 + WF02 en n8n (Sesión 3)
 
 1. Setear todas las env vars del servicio n8n (ver `credenciales.md.example`).
-2. Reiniciar el servicio n8n **completo** tras setear envs (gotcha #1 — Easypanel no recarga con solo PATCH).
-3. En la UI de n8n: Workflows → Import from File → `WF01_hola_mundo.json`.
-4. Abrir el nodo "Webhook GET /whatsapp" → copiar la URL de producción.
-5. En Meta → App → WhatsApp → Configuration → Webhook: pegar URL + `WABA_VERIFY_TOKEN` → Verify and save.
+2. Reiniciar el servicio n8n **completo** tras setear envs (gotcha #1).
+3. UI n8n: Workflows → Import from File → importar **primero `WF02_router_roles.json`**, después `WF01_entrypoint_waba.json`. Activar ambos.
+4. Abrir el nodo "Webhook GET /whatsapp" de WF01 → copiar la Production URL.
+5. Meta → App → WhatsApp → Configuration → Webhook: pegar URL + `WABA_VERIFY_TOKEN` → Verify and save.
 6. Suscribir el webhook a `messages`.
-7. Activar el workflow.
-8. Enviar "hola" al chip del salón desde otro número → Camila debe responder.
+7. Poblar al menos 1 fila en `ESTILISTAS` (la dueña con `rol=dueña`) y 1 fila en `CLIENTAS` para testear la clasificación.
+8. Smoke test:
+   - Desde el número de la dueña → Camila debe responder el stub DUEÑA.
+   - Desde un número de estilista → stub ESTILISTA.
+   - Desde un número registrado como clienta → stub CLIENTA.
+   - Desde un número random → stub NO_REGISTRADA con el `MENSAJE_BIENVENIDA` de CONFIGURACION.
 
 ## Pre-requisitos para que WF01 funcione
 
