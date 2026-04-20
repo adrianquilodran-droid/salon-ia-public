@@ -1,0 +1,41 @@
+# Credenciales reales — jamás commitear
+credenciales.md
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+service_account*.json
+
+# Documentos legales del cliente (RUT, contratos, etc.)
+Documentos cliente/
+
+# Backups de workflows con datos sensibles
+backups/
+workflows_exported_*/
+
+# Estado runtime del asistente
+/tmp/
+tmp/
+state/
+*.state.json
+
+# Python
+__pycache__/
+*.py[cod]
+.venv/
+venv/
+
+# Node / n8n local
+node_modules/
+.n8n/
+
+# Editor / sistema
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
+
+# Logs
+*.log
+logs/

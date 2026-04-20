@@ -1,0 +1,142 @@
+# Inventario de credenciales — SalónOS
+
+Plantilla del archivo `credenciales.md` real (gitignored). Para cada salón nuevo, copiar este archivo a `credenciales.md` y llenar los valores obtenidos durante el onboarding.
+
+**NUNCA** commitear `credenciales.md` con valores reales. El archivo está en `.gitignore`.
+
+---
+
+## 1. WhatsApp Business Platform (WABA Cloud API)
+
+Meta Business Manager → App tipo "Business" → WhatsApp product.
+
+| Variable | Descripción | Dónde se obtiene |
+|---|---|---|
+| `WABA_PHONE_NUMBER_ID` | ID numérico del número WhatsApp del salón | Meta App → WhatsApp → API Setup |
+| `WABA_ACCESS_TOKEN` | System User token **permanente** (no el temporal de 24h) | Business Settings → System Users → Generate Token |
+| `WABA_BUSINESS_ACCOUNT_ID` | ID del WABA | Meta App → WhatsApp → API Setup |
+| `WABA_APP_ID` | ID de la app Meta | Meta App → Settings → Basic |
+| `WABA_APP_SECRET` | Secret de la app | Meta App → Settings → Basic → Show |
+| `WABA_VERIFY_TOKEN` | String arbitrario que vos inventás para verificar webhook | Definido por vos |
+| `WABA_WEBHOOK_URL` | URL pública del webhook n8n | `https://salon-ia-n8n.<domain>.easypanel.host/webhook/whatsapp` |
+
+Templates aprobados (se registran después en WABA Manager):
+- `recordatorio_cita_24h`
+- `recordatorio_cita_2h`
+- `vuelve_pronto`
+- `reprogramacion_cita`
+- `cita_confirmada`
+
+---
+
+## 2. Instagram (Business Login)
+
+Requiere cuenta IG "Business" o "Creator". NO requiere Facebook Page.
+
+| Variable | Descripción |
+|---|---|
+| `IG_ACCESS_TOKEN` | Token `IGAA...` (long-lived 60 días, renovable) |
+| `IG_USER_ID` | ID de la cuenta Business |
+| `INSTAGRAM_HANDLE` | @handle público (ej: `@estiloycolor`) |
+
+---
+
+## 3. Google Sheets (Service Account)
+
+Google Cloud Console → nuevo proyecto → habilitar Sheets API y Drive API → crear Service Account → generar clave JSON.
+
+| Variable | Descripción |
+|---|---|
+| `GOOGLE_SERVICE_ACCOUNT_EMAIL` | Email del SA (termina en `.iam.gserviceaccount.com`) |
+| `GOOGLE_PRIVATE_KEY` | Clave privada del JSON. **MANTENER `\n` literales** (gotcha #2). |
+| `GOOGLE_SPREADSHEET_ID` | ID del Spreadsheet del salón (compartido con el SA como Editor) |
+
+---
+
+## 4. OpenAI
+
+| Variable | Descripción |
+|---|---|
+| `OPENAI_API_KEY` | `sk-...` (plan con GPT-4o + GPT-4o-mini + Vision + Images) |
+
+---
+
+## 5. Ideogram v3
+
+| Variable | Descripción |
+|---|---|
+| `IDEOGRAM_API_KEY` | API key de ideogram.ai (usada para promociones/afiches generados) |
+
+---
+
+## 6. Easypanel
+
+| Variable | Descripción |
+|---|---|
+| `EASYPANEL_URL` | URL del panel (ej: `https://<vps>.easypanel.host`) |
+| `EASYPANEL_TOKEN` | Access token del usuario (Settings → API) |
+| `EASYPANEL_PROJECT_NAME` | `salon-ia` (proyecto separado del voleibol) |
+
+---
+
+## 7. Identidad del salón
+
+Estos valores se setean como env vars del servicio n8n **y también** en la hoja `CONFIGURACIÓN` del Spreadsheet. La hoja manda — los env vars son fallback de bootstrap.
+
+| Variable | Descripción | Valor piloto "Estilo y Color" |
+|---|---|---|
+| `SALON_NOMBRE` | Nombre comercial | Estilo y Color |
+| `ASISTENTE_NOMBRE` | Nombre del bot | Camila |
+| `SALON_DIRECCION` | Dirección física | (por confirmar) |
+| `SALON_TELEFONO` | Teléfono público | (chip WABA) |
+| `SALON_BANCO` | Banco de la cuenta | (por confirmar) |
+| `SALON_CUENTA` | N° cuenta | (por confirmar) |
+| `SALON_RUT` | RUT del salón o dueña | (por confirmar) |
+| `SALON_TIPO_CUENTA` | Vista / Corriente / Ahorro | (por confirmar) |
+| `SALON_TITULAR` | Titular de la cuenta | (por confirmar) |
+| `INSTAGRAM_HANDLE` | @handle IG | (por confirmar) |
+
+---
+
+## 8. Operativas
+
+| Variable | Descripción | Default |
+|---|---|---|
+| `DIRECTORIO_WHATSAPP` | Teléfono público visible en mensajes | igual a SALON_TELEFONO |
+| `SOPORTE_TECNICO_WHATSAPP` | Número del implementador (Adrián) para alertas de error | +56990921299 |
+| `DRY_RUN` | Si `true`, los envíos masivos se simulan | `true` durante desarrollo |
+| `DASHBOARD_KEY` | Clave de acceso al dashboard HTML de la dueña | (generar random 32 chars) |
+| `NODE_FUNCTION_ALLOW_BUILTIN` | Módulos Node.js permitidos en Code node | `crypto,fs,path` (gotcha #4) |
+
+---
+
+## 9. PostgreSQL (n8n)
+
+Easypanel crea el servicio y expone las credenciales automáticamente. No requiere llenado manual, solo referenciarlas en el servicio n8n:
+
+| Variable | Valor |
+|---|---|
+| `DB_TYPE` | `postgresdb` |
+| `DB_POSTGRESDB_HOST` | `salon-ia_postgres` (nombre interno del servicio) |
+| `DB_POSTGRESDB_PORT` | `5432` |
+| `DB_POSTGRESDB_DATABASE` | `n8n` |
+| `DB_POSTGRESDB_USER` | `n8n` |
+| `DB_POSTGRESDB_PASSWORD` | (autogenerado por Easypanel) |
+
+---
+
+## Checklist de onboarding (para un salón nuevo)
+
+- [ ] Meta Business Manager creado y verificado (Business Verification) → §1
+- [ ] Chip WhatsApp nuevo sin cuenta personal activa → §1
+- [ ] Templates WABA registrados y aprobados → §1
+- [ ] Cuenta Instagram Business conectada → §2
+- [ ] Google Cloud project con SA + JSON descargado → §3
+- [ ] Spreadsheet duplicado en Drive del cliente y compartido con SA como Editor → §3
+- [ ] API keys OpenAI + Ideogram activas y con saldo → §4, §5
+- [ ] Proyecto `salon-ia` creado en Easypanel + postgres + n8n → §6
+- [ ] Env vars 1–9 seteadas en el servicio n8n → todas
+- [ ] Hoja `CONFIGURACIÓN` llena con identidad del salón → §7
+- [ ] Script `scripts/onboarding_check.py` corre sin errores
+- [ ] WF01 responde a un "hola" del chip → smoke test OK
+- [ ] `DRY_RUN=false` cuando todo esté validado
