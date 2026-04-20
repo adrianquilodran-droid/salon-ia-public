@@ -71,7 +71,8 @@ class Resultado:
 
     def check(self, nombre: str, estado: str, msg: str = "") -> None:
         self.total += 1
-        icon = {"ok": "✔", "warn": "⚠", "fail": "✖"}[estado]
+        # ASCII fallback para consola Windows (cp1252 no soporta ✔⚠✖)
+        icon = {"ok": "[OK]  ", "warn": "[WARN]", "fail": "[FAIL]"}[estado]
         if estado == "ok":
             self.ok += 1
         elif estado == "warn":
@@ -86,7 +87,7 @@ class Resultado:
 
     def resumen(self) -> int:
         print()
-        print(f"Total: {self.total}  ✔ {self.ok}  ⚠ {self.warn}  ✖ {self.fail}")
+        print(f"Total: {self.total}  OK:{self.ok}  WARN:{self.warn}  FAIL:{self.fail}")
         return 0 if self.fail == 0 else 1
 
 
