@@ -1,0 +1,65 @@
+{
+  "_comentario": "Configuración declarativa para bootstrap de un salón nuevo. Copiar a salon_config.json (gitignored) y rellenar. Consumido por easypanel_bootstrap.py y onboarding_check.py.",
+
+  "salon": {
+    "slug": "estilo-y-color",
+    "nombre_comercial": "Estilo y Color",
+    "ciudad": "Concepción",
+    "pais": "CL",
+    "timezone": "America/Santiago",
+    "asistente_nombre": "Camila"
+  },
+
+  "easypanel": {
+    "url": "https://<tu-vps>.easypanel.host",
+    "token": "",
+    "project_name": "salon-ia",
+    "postgres_service_name": "postgres",
+    "n8n_service_name": "n8n",
+    "n8n_domain": "salon-ia-n8n.<tu-vps>.easypanel.host",
+    "n8n_image": "n8nio/n8n:1.91.3"
+  },
+
+  "waba": {
+    "phone_number_id": "",
+    "business_account_id": "",
+    "app_id": "",
+    "app_secret": "",
+    "access_token": "",
+    "verify_token": "",
+    "webhook_path": "/webhook/whatsapp"
+  },
+
+  "instagram": {
+    "access_token": "",
+    "user_id": "",
+    "handle": "@estiloycolor"
+  },
+
+  "google": {
+    "service_account_email": "",
+    "private_key": "-----BEGIN PRIVATE KEY-----\\n...\\n-----END PRIVATE KEY-----\\n",
+    "spreadsheet_id": ""
+  },
+
+  "openai": {
+    "api_key": ""
+  },
+
+  "ideogram": {
+    "api_key": ""
+  },
+
+  "operativas": {
+    "directorio_whatsapp": "",
+    "soporte_tecnico_whatsapp": "+56990921299",
+    "dry_run": true,
+    "dashboard_key": ""
+  },
+
+  "_notas": [
+    "private_key debe mantener los \\n literales (gotcha #2). NO reemplazar por newlines reales.",
+    "verify_token es un string arbitrario que inventás vos. Se usa una sola vez, al registrar el webhook en Meta.",
+    "dry_run: true mientras desarrollamos. Pasa a false solo cuando el WF01 responda a un hola real."
+  ]
+}

@@ -1,0 +1,190 @@
+{
+  "name": "WF01 — Hola Mundo (Camila)",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "GET",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-get",
+      "name": "Webhook GET /whatsapp (verificación Meta)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 200],
+      "webhookId": "wf01-hola-verify"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
+          "conditions": [
+            {
+              "id": "verify-token-match",
+              "leftValue": "={{ $json.query['hub.verify_token'] }}",
+              "rightValue": "={{ $env.WABA_VERIFY_TOKEN }}",
+              "operator": {"type": "string", "operation": "equals"}
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "id": "if-verify",
+      "name": "IF token coincide",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [440, 200]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "={{ $('Webhook GET /whatsapp (verificación Meta)').item.json.query['hub.challenge'] }}",
+        "options": {"responseCode": 200}
+      },
+      "id": "resp-verify-ok",
+      "name": "Responder challenge",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 120]
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "forbidden",
+        "options": {"responseCode": 403}
+      },
+      "id": "resp-verify-fail",
+      "name": "Rechazar verify",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [680, 280]
+    },
+
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "whatsapp",
+        "responseMode": "responseNode",
+        "options": {}
+      },
+      "id": "wh-post",
+      "name": "Webhook POST /whatsapp (mensajes)",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [200, 500],
+      "webhookId": "wf01-hola-msg"
+    },
+    {
+      "parameters": {
+        "respondWith": "text",
+        "responseBody": "OK",
+        "options": {"responseCode": 200}
+      },
+      "id": "resp-post-200",
+      "name": "Responder 200 a Meta",
+      "type": "n8n-nodes-base.respondToWebhook",
+      "typeVersion": 1,
+      "position": [440, 500]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Extrae datos mínimos del webhook de WhatsApp Cloud API.\n// Si el payload no trae mensaje (status update, delivery, etc.) corta aquí.\nconst body = $input.first().json.body || $input.first().json;\nconst entry = (body.entry && body.entry[0]) || {};\nconst change = (entry.changes && entry.changes[0]) || {};\nconst value = change.value || {};\nconst msg = (value.messages && value.messages[0]) || null;\n\nif (!msg) {\n  // status update u otro — no hacemos nada\n  return [];\n}\n\nconst contacto = (value.contacts && value.contacts[0]) || {};\nconst nombre_perfil = (contacto.profile && contacto.profile.name) || '';\nconst de = msg.from || '';\nconst texto = (msg.text && msg.text.body) || '';\nconst tipo = msg.type || '';\n\nreturn [{ json: { de, nombre_perfil, texto, tipo, phone_number_id: value.metadata && value.metadata.phone_number_id } }];\n"
+      },
+      "id": "code-extract",
+      "name": "Extraer mensaje",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [680, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Lee la hoja CONFIGURACION del Spreadsheet via Service Account JWT.\n// Gotcha #2: GOOGLE_PRIVATE_KEY debe tener \\n literales — los convertimos aquí.\n// Gotcha #4: NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path debe estar seteado en el servicio n8n.\nconst _crypto = require('crypto');\n\nfunction toB64U(b) {\n  const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64');\n  return s.split('+').join('-').split('/').join('_').split('=').join('');\n}\n\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const header = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const claim = toB64U(JSON.stringify({\n    iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL,\n    scope: 'https://www.googleapis.com/auth/spreadsheets',\n    aud: 'https://oauth2.googleapis.com/token',\n    iat: now,\n    exp: now + 3600,\n  }));\n  const pk = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256');\n  signer.update(header + '.' + claim);\n  const jwt = header + '.' + claim + '.' + toB64U(signer.sign(pk));\n  const resp = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://oauth2.googleapis.com/token',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n    body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt,\n  });\n  const parsed = (typeof resp === 'string') ? JSON.parse(resp) : resp;\n  return parsed.access_token;\n}\n\nconst token = await getToken();\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\nconst resp = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/CONFIGURACION!A2:B',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\nconst filas = (resp && resp.values) || [];\nconst config = {};\nfor (const f of filas) {\n  if (f[0]) config[f[0]] = f[1] || '';\n}\n\n// Merge con el item anterior (que trae de, texto, etc.)\nreturn [{ json: { ...$input.first().json, config } }];\n"
+      },
+      "id": "code-config",
+      "name": "Leer CONFIGURACION",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [920, 600]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Construye el texto de respuesta de Camila.\n// TODO futuro: este copy completo vive en CONFIGURACION como MENSAJE_BIENVENIDA.\nconst j = $input.first().json;\nconst cfg = j.config || {};\nconst asistente = cfg.ASISTENTE_NOMBRE || 'la asistente';\nconst salon = cfg.SALON_NOMBRE || 'el salón';\nconst nombre = j.nombre_perfil ? `, ${j.nombre_perfil}` : '';\nconst texto = `¡Hola${nombre}! Soy ${asistente}, la asistente virtual de ${salon}. (mensaje de prueba — WF01)`;\nreturn [{ json: { ...j, respuesta_texto: texto } }];\n"
+      },
+      "id": "code-reply",
+      "name": "Construir respuesta",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1160, 600]
+    },
+    {
+      "parameters": {
+        "method": "POST",
+        "url": "=https://graph.facebook.com/v21.0/{{ $env.WABA_PHONE_NUMBER_ID }}/messages",
+        "authentication": "none",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {"name": "Authorization", "value": "=Bearer {{ $env.WABA_ACCESS_TOKEN }}"},
+            {"name": "Content-Type", "value": "application/json"}
+          ]
+        },
+        "sendBody": true,
+        "contentType": "json",
+        "specifyBody": "json",
+        "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.de, type: 'text', text: { body: $json.respuesta_texto } }) }}",
+        "options": {}
+      },
+      "id": "http-waba-send",
+      "name": "Enviar WA (WABA)",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4,
+      "position": [1400, 600]
+    }
+  ],
+  "connections": {
+    "Webhook GET /whatsapp (verificación Meta)": {
+      "main": [[{"node": "IF token coincide", "type": "main", "index": 0}]]
+    },
+    "IF token coincide": {
+      "main": [
+        [{"node": "Responder challenge", "type": "main", "index": 0}],
+        [{"node": "Rechazar verify", "type": "main", "index": 0}]
+      ]
+    },
+    "Webhook POST /whatsapp (mensajes)": {
+      "main": [[
+        {"node": "Responder 200 a Meta", "type": "main", "index": 0},
+        {"node": "Extraer mensaje", "type": "main", "index": 0}
+      ]]
+    },
+    "Extraer mensaje": {
+      "main": [[{"node": "Leer CONFIGURACION", "type": "main", "index": 0}]]
+    },
+    "Leer CONFIGURACION": {
+      "main": [[{"node": "Construir respuesta", "type": "main", "index": 0}]]
+    },
+    "Construir respuesta": {
+      "main": [[{"node": "Enviar WA (WABA)", "type": "main", "index": 0}]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveManualExecutions": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "descripcion": "Workflow mínimo de validación end-to-end: WABA webhook → Sheets (JWT) → WABA send. Sin agentes ni state machine. Valida que envs, JWT Google, y Graph API responden antes de construir WF02.",
+    "gotchas_aplicados": [
+      "#2 GOOGLE_PRIVATE_KEY con \\n literales, convertidos en runtime",
+      "#4 NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path requerido en n8n",
+      "#5 URL del HTTP Request usa prefijo = con {{ $env.X }}",
+      "#6 en futuros Switch recordar fallbackOutput='extra'"
+    ]
+  }
+}
