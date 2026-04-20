@@ -7,9 +7,14 @@ Exports sanitizados de los workflows del sistema. Importables en n8n 1.91+ vía 
 | ID | Nombre | Estado | Propósito |
 |---|---|---|---|
 | WF01 | Entrypoint WABA | ✅ Sesión 2, refactor Sesión 3 | Solo recibe webhook Meta (verify + msg), parsea payload, forwardea a WF02 |
-| WF02 | Router de Roles (Camila) | ✅ Sesión 6 | CLIENTA + ESTILISTA activos (6 tools total). DUEÑA y NO_REGISTRADA siguen stub |
-| WF02+ | Agente DUEÑA | ⏳ Sesión 7 | Tools: `ver_caja`, `registrar_gasto`, `reporte_dia`, `resumen_semanal` |
-| WF04 | Recordatorios de cita | ⏳ Sesión 8 | Scheduler 24h/2h antes con templates WABA |
+| WF02 | Router de Roles (Camila) | ✅ Sesión 7 | DUEÑA + ESTILISTA + CLIENTA activos (10 tools total). NO_REGISTRADA sigue stub |
+| WF04 | Recordatorios de cita | ✅ Sesión 8 | Scheduler 30 min → templates WABA 24h/2h antes |
+| WF10 | Error Handler | ✅ Sesión 10 | Error Trigger → ERRORES_LOG + WA a soporte técnico |
+| WF11 | Vuelve Pronto (retención) | ✅ Sesión 9 | Diario 10:00, cruza ultima_visita × frecuencia_sugerida_dias |
+| WF15 | Métricas diarias | ✅ Sesión 10 | Diario 23:50, snapshot a METRICAS_USO |
+| WF08 | Instagram (captions + publish) | ⏳ futuro | Foto estilista → caption IA → publica feed + estado WA |
+| WF05 | Verificación de gastos Vision | ⏳ futuro | Foto de boleta → Vision → auto-completar registrar_gasto |
+| WF12 | Renovación tokens Meta/IG | ⏳ futuro | Alerta si WABA/IG token < 10 días de expirar |
 | WF03 | Agenda (disponibilidad + reservas) | ⏳ | Motor conversacional de reserva |
 | WF04 | Recordatorios de cita | ⏳ | Scheduler 24h/2h antes |
 | WF05 | Verificación de pago con Vision | ⏳ | Comprobantes de transferencia |

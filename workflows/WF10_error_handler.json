@@ -1,0 +1,41 @@
+{
+  "name": "WF10 — Error Handler",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "err-trigger",
+      "name": "Error Trigger",
+      "type": "n8n-nodes-base.errorTrigger",
+      "typeVersion": 1,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Error Handler global. Se dispara cuando CUALQUIER workflow configurado\n// con errorWorkflow=WF10 falla. Loggea a hoja ERRORES_LOG + alerta al\n// implementador (SOPORTE_TECNICO_WHATSAPP), NO al cliente.\nconst _crypto = require('crypto');\n\nconst input = $input.first().json || {};\nconst exec = input.execution || {};\nconst wf = input.workflow || {};\nconst err = input.execution && input.execution.error ? input.execution.error : (input.error || {});\n\nfunction toB64U(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = toB64U(JSON.stringify({ iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + toB64U(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nconst timestamp = new Date().toISOString().replace('T', ' ').slice(0, 19);\nconst workflowId = wf.id || '?';\nconst workflowName = wf.name || '?';\nconst nodeName = (err.node && err.node.name) || '?';\nconst mensaje = String(err.message || err.description || 'unknown error').slice(0, 500);\nconst url = exec.url || '';\n\n// 1) Append a ERRORES_LOG\ntry {\n  const token = await getToken.call(this);\n  const sid = $env.GOOGLE_SPREADSHEET_ID;\n  // Schema ERRORES_LOG: timestamp, workflow_id, workflow_name, node_name, mensaje_error, ejecucion_url, notificado_a_soporte\n  const fila = [timestamp, workflowId, workflowName, nodeName, mensaje, url, 'true'];\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/ERRORES_LOG!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',\n    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ values: [fila] }),\n  });\n} catch (e) { /* si falla el log al sheet, seguimos con la alerta WA */ }\n\n// 2) Alerta WA a soporte técnico — NO al cliente\nconst soporte = String($env.SOPORTE_TECNICO_WHATSAPP || '').replace(/\\D/g, '');\nif (soporte) {\n  const texto = '⚠️ Error en n8n\\nWF: ' + workflowName + ' (' + workflowId + ')\\nNodo: ' + nodeName + '\\nMensaje: ' + mensaje + (url ? '\\nEjecución: ' + url : '');\n  try {\n    await this.helpers.httpRequest({\n      method: 'POST',\n      url: 'https://graph.facebook.com/v21.0/' + $env.WABA_PHONE_NUMBER_ID + '/messages',\n      headers: { Authorization: 'Bearer ' + $env.WABA_ACCESS_TOKEN, 'Content-Type': 'application/json' },\n      body: JSON.stringify({ messaging_product: 'whatsapp', to: soporte, type: 'text', text: { body: texto, preview_url: false } }),\n    });\n  } catch (e) { /* best-effort */ }\n}\n\nreturn [{ json: { logged: true, timestamp, workflow: workflowName, nodeName, mensaje } }];\n"
+      },
+      "id": "procesar",
+      "name": "Loggear + alertar",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    }
+  ],
+  "connections": {
+    "Error Trigger": {
+      "main": [[{ "node": "Loggear + alertar", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "descripcion": "Error handler global. Usa Error Trigger node (se activa cuando otro workflow con errorWorkflow=WF10 falla). Loggea a ERRORES_LOG y avisa por WA al número de soporte técnico (implementador). NUNCA manda alertas al cliente final.",
+    "configuracion_requerida": "Cada workflow de producción (WF01, WF02, WF04, WF11, WF15) debe tener en sus Settings → Error Workflow → seleccionado 'WF10 - Error Handler'. Sin eso, los errores se quedan solo en los logs de ejecución de n8n.",
+    "soporte_wa": "env SOPORTE_TECNICO_WHATSAPP — número del implementador. Si está vacío, solo loggea a Sheets."
+  }
+}
