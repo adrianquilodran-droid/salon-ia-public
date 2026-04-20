@@ -1,0 +1,57 @@
+{
+  "name": "WF04 — Recordatorios de cita (24h / 2h)",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "minutes", "minutesInterval": 30 }] }
+      },
+      "id": "sched",
+      "name": "Schedule cada 30 min",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Recordatorios de cita — escanea AGENDA y envía templates WABA.\n// Se dispara cada 30 min. Para cada horas_previas declarada en CONFIGURACION\n// (default 24 y 2), busca citas cuya datetime_cita cae en la ventana\n// [ahora+hp, ahora+hp+30min), envía template y marca el flag en AGENDA.\nconst _crypto = require('crypto');\nconst tz = 'America/Santiago';\n\nfunction toB64U(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = toB64U(JSON.stringify({ iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + toB64U(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\nfunction rowsToObjects(rows) { if (!rows || rows.length < 2) return []; const hdr = rows[0]; return rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => o[h] = r[i] || ''); return o; }); }\nfunction colLetter(idx) { return String.fromCharCode(65 + idx); }\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\n\nconst batch = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values:batchGet?ranges=CONFIGURACION!A2:B&ranges=CLIENTAS!A1:K&ranges=SERVICIOS!A1:I&ranges=AGENDA!A1:S',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\nconst [cR, cliR, svcR, agR] = batch.valueRanges || [];\n\nconst config = {};\nfor (const f of (cR && cR.values) || []) if (f[0]) config[f[0]] = f[1] || '';\n\nif (String(config.RECORDATORIOS_ACTIVOS || 'true').toLowerCase() !== 'true') {\n  return [{ json: { skipped: true, motivo: 'RECORDATORIOS_ACTIVOS=false en CONFIGURACION' } }];\n}\nif (String($env.DRY_RUN || 'false').toLowerCase() === 'true') {\n  return [{ json: { skipped: true, motivo: 'DRY_RUN=true' } }];\n}\n\nconst clientas = rowsToObjects((cliR && cliR.values) || []);\nconst servicios = rowsToObjects((svcR && svcR.values) || []);\nconst hdrs = (agR && agR.values && agR.values[0]) || [];\nconst rows = (agR && agR.values) || [];\nconst citas = rows.slice(1).map((r, i) => { const o = { _rowIndex: i + 2 }; hdrs.forEach((h, k) => o[h] = r[k] || ''); return o; });\n\nconst estadoIdx = hdrs.indexOf('estado');\nconst r24Idx = hdrs.indexOf('recordatorio_24h_enviado');\nconst r2Idx = hdrs.indexOf('recordatorio_2h_enviado');\n\nconst horasPrevias = String(config.RECORDATORIO_CITA_HORAS_PREVIAS || '24,2').split(',').map(s => parseInt(s.trim(), 10)).filter(x => x > 0);\nconst salon = config.SALON_NOMBRE || 'el salón';\n\nfunction fechaLegible(fISO) {\n  const d = new Date(fISO + 'T00:00:00');\n  const f = new Intl.DateTimeFormat('es-CL', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' });\n  return f.format(d);\n}\n\nconst ahoraMs = Date.now();\nconst procesadas = [];\nconst pendingUpdates = [];\n\nfor (const hp of horasPrevias) {\n  const idxFlag = hp === 24 ? r24Idx : (hp === 2 ? r2Idx : -1);\n  if (idxFlag === -1) continue; // flag no existe en schema\n  const desde = ahoraMs + hp * 3600 * 1000;\n  const hasta = desde + 30 * 60 * 1000;\n\n  for (const c of citas) {\n    if (!['reservada', 'confirmada'].includes(String(c.estado || '').toLowerCase())) continue;\n    const flag = hp === 24 ? c.recordatorio_24h_enviado : c.recordatorio_2h_enviado;\n    if (String(flag || '').toLowerCase() === 'true') continue;\n    if (!c.fecha || !c.hora_inicio) continue;\n\n    // n8n runs with TZ=America/Santiago env — new Date(ISO string sin TZ)\n    // interpreta como local (Chile). Si el contenedor NO tiene TZ seteada,\n    // esto falla; por eso GUIA_INSTALACION.md setea TZ=America/Santiago.\n    const citaDate = new Date(c.fecha + 'T' + c.hora_inicio + ':00');\n    const ms = citaDate.getTime();\n    if (isNaN(ms)) continue;\n    if (ms < desde || ms >= hasta) continue;\n\n    const cli = clientas.find(x => x.id === c.clienta_id);\n    if (!cli || !cli.telefono) continue;\n    const svc = servicios.find(s => s.id === c.servicio_id);\n\n    const templateName = hp === 24 ? 'recordatorio_cita_24h' : 'recordatorio_cita_2h';\n    const params = [\n      { type: 'text', text: cli.nombre || 'hola' },\n      { type: 'text', text: svc ? svc.nombre : 'tu servicio' },\n      { type: 'text', text: fechaLegible(c.fecha) },\n      { type: 'text', text: c.hora_inicio },\n      { type: 'text', text: salon },\n    ];\n\n    try {\n      await this.helpers.httpRequest({\n        method: 'POST',\n        url: 'https://graph.facebook.com/v21.0/' + $env.WABA_PHONE_NUMBER_ID + '/messages',\n        headers: { Authorization: 'Bearer ' + $env.WABA_ACCESS_TOKEN, 'Content-Type': 'application/json' },\n        body: JSON.stringify({\n          messaging_product: 'whatsapp',\n          to: String(cli.telefono).replace(/\\D/g, ''),\n          type: 'template',\n          template: { name: templateName, language: { code: 'es' }, components: [{ type: 'body', parameters: params }] },\n        }),\n      });\n      pendingUpdates.push({ range: 'AGENDA!' + colLetter(idxFlag) + c._rowIndex, values: [['true']] });\n      procesadas.push({ cita_id: c.id, hp, clienta: cli.nombre, status: 'ok' });\n      await new Promise(r => setTimeout(r, 1500)); // rate-limit manual\n    } catch (e) {\n      procesadas.push({ cita_id: c.id, hp, clienta: cli.nombre, status: 'error', error: String(e && e.message || e) });\n    }\n  }\n}\n\nif (pendingUpdates.length > 0) {\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values:batchUpdate',\n    headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ valueInputOption: 'USER_ENTERED', data: pendingUpdates }),\n  });\n}\n\nreturn [{ json: { procesadas, total: procesadas.length } }];\n"
+      },
+      "id": "procesar",
+      "name": "Procesar recordatorios",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    }
+  ],
+  "connections": {
+    "Schedule cada 30 min": {
+      "main": [[{ "node": "Procesar recordatorios", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "descripcion": "Scheduler de recordatorios. Cada 30 min busca citas que caen en las ventanas de 24h y 2h antes y envía template WABA, marcando el flag para idempotencia. Kill-switch por CONFIGURACION.RECORDATORIOS_ACTIVOS y DRY_RUN. horas_previas configurable via CONFIGURACION.RECORDATORIO_CITA_HORAS_PREVIAS (default '24,2' — si se agregan otras, hay que añadir el flag correspondiente al schema de AGENDA).",
+    "gotchas_aplicados": [
+      "#2 GOOGLE_PRIVATE_KEY con \\n literales",
+      "#4 NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path",
+      "#7 Templates WABA para mensajes proactivos fuera de ventana 24h (obligatorio para 24h, conveniente para 2h)",
+      "#13 batchGet de 4 hojas en una llamada"
+    ],
+    "templates_requeridos": [
+      "recordatorio_cita_24h — 5 variables: nombre, servicio, fecha_legible, hora, salon",
+      "recordatorio_cita_2h — 5 variables: mismas"
+    ],
+    "dependencias_env": [
+      "TZ=America/Santiago — new Date(ISO sin TZ) depende del TZ del contenedor",
+      "WABA_PHONE_NUMBER_ID, WABA_ACCESS_TOKEN",
+      "GOOGLE_SERVICE_ACCOUNT_EMAIL, GOOGLE_PRIVATE_KEY, GOOGLE_SPREADSHEET_ID",
+      "DRY_RUN (kill-switch adicional)"
+    ]
+  }
+}
