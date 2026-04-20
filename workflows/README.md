@@ -7,8 +7,8 @@ Exports sanitizados de los workflows del sistema. Importables en n8n 1.91+ vía 
 | ID | Nombre | Estado | Propósito |
 |---|---|---|---|
 | WF01 | Entrypoint WABA | ✅ Sesión 2, refactor Sesión 3 | Solo recibe webhook Meta (verify + msg), parsea payload, forwardea a WF02 |
-| WF02 | Router de Roles (Camila) | ✅ Sesión 4 | Router + CLIENTA real con OpenAI + `consultar_disponibilidad`; DUEÑA/ESTILISTA/NO_REGISTRADA siguen stub |
-| WF02+ | Reservar + cancelar cita | ⏳ Sesión 5 | Tools `reservar_cita`, `cancelar_ultima_cita` |
+| WF02 | Router de Roles (Camila) | ✅ Sesión 5 | CLIENTA con 3 tools: `consultar_disponibilidad`, `reservar_cita`, `cancelar_ultima_cita`. DUEÑA/ESTILISTA/NO_REGISTRADA siguen stub |
+| WF02+ | Agente ESTILISTA | ⏳ Sesión 6 | Tools: `ver_agenda_hoy`, `bloquear_horario`, `marcar_completada` |
 | WF03 | Agenda (disponibilidad + reservas) | ⏳ | Motor conversacional de reserva |
 | WF04 | Recordatorios de cita | ⏳ | Scheduler 24h/2h antes |
 | WF05 | Verificación de pago con Vision | ⏳ | Comprobantes de transferencia |
