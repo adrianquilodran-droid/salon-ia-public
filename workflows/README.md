@@ -7,8 +7,8 @@ Exports sanitizados de los workflows del sistema. Importables en n8n 1.91+ vía 
 | ID | Nombre | Estado | Propósito |
 |---|---|---|---|
 | WF01 | Entrypoint WABA | ✅ Sesión 2, refactor Sesión 3 | Solo recibe webhook Meta (verify + msg), parsea payload, forwardea a WF02 |
-| WF02 | Router de Roles (Camila) | ✅ Sesión 3 (shell con 4 stubs) | Carga contexto, clasifica rol, dispatcha a agente, guarda historial, envía WA |
-| WF02+ | Agente CLIENTA (OpenAI + tools) | ⏳ Sesión 4 | Fleshout del stub CLIENTA con OpenAI + `consultar_disponibilidad` |
+| WF02 | Router de Roles (Camila) | ✅ Sesión 4 | Router + CLIENTA real con OpenAI + `consultar_disponibilidad`; DUEÑA/ESTILISTA/NO_REGISTRADA siguen stub |
+| WF02+ | Reservar + cancelar cita | ⏳ Sesión 5 | Tools `reservar_cita`, `cancelar_ultima_cita` |
 | WF03 | Agenda (disponibilidad + reservas) | ⏳ | Motor conversacional de reserva |
 | WF04 | Recordatorios de cita | ⏳ | Scheduler 24h/2h antes |
 | WF05 | Verificación de pago con Vision | ⏳ | Comprobantes de transferencia |
@@ -51,3 +51,9 @@ Exports sanitizados de los workflows del sistema. Importables en n8n 1.91+ vía 
 **Code node falla con `Cannot find module 'crypto'`** → falta `NODE_FUNCTION_ALLOW_BUILTIN=crypto,fs,path` en el servicio n8n. Setear y reiniciar el contenedor completo.
 
 **JWT falla con "invalid_grant"** → gotcha #2: la clave privada tiene newlines reales en vez de `\n` literales. Recargar `GOOGLE_PRIVATE_KEY` manteniendo `\n` como 2 caracteres literales en el env.
+
+**Agente CLIENTA responde "tuve un problema conectándome"** → `OPENAI_API_KEY` vacío, inválido, o sin crédito. Ver execution → nodo "Agente CLIENTA (OpenAI)" → output del HTTP Request.
+
+**`consultar_disponibilidad` devuelve "no tengo disponibilidad" siempre** → revisar: (a) hoja AGENDA tiene los headers correctos en A1:S1; (b) el `estilista_id` de SERVICIOS coincide con el `id` de ESTILISTAS; (c) `dias_laborales` de la estilista y `DIAS_OPERACION` de CONFIGURACIÓN coinciden con el día consultado (formato `lu,ma,mi,ju,vi,sa`).
+
+**OpenAI llama una tool inexistente** → ruta `Acción desconocida` del Switch acción. Aparece en execution. Normalmente indica que el modelo alucinó un tool name; revisar que `tools[]` del system prompt esté bien formado.
