@@ -12,22 +12,29 @@
       "name": "Webhook interno (desde WF01)",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [200, 500],
+      "position": [
+        200,
+        500
+      ],
       "webhookId": "wf02-router"
     },
     {
       "parameters": {
         "respondWith": "text",
         "responseBody": "OK",
-        "options": {"responseCode": 200}
+        "options": {
+          "responseCode": 200
+        }
       },
       "id": "resp-200",
       "name": "Responder 200 a WF01",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
-      "position": [440, 500]
+      "position": [
+        440,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Carga contexto común: CONFIGURACION + ESTILISTAS + CLIENTAS + SERVICIOS.\n// Patrón JWT Service Account firmado aquí (gotchas #2 y #4).\n// batchGet para respetar rate limit de Sheets (gotcha #13).\nconst _crypto = require('crypto');\n\nfunction toB64U(b) {\n  const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64');\n  return s.split('+').join('-').split('/').join('_').split('=').join('');\n}\n\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const header = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const claim = toB64U(JSON.stringify({\n    iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL,\n    scope: 'https://www.googleapis.com/auth/spreadsheets',\n    aud: 'https://oauth2.googleapis.com/token',\n    iat: now,\n    exp: now + 3600,\n  }));\n  const pk = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256');\n  signer.update(header + '.' + claim);\n  const jwt = header + '.' + claim + '.' + toB64U(signer.sign(pk));\n  const r = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://oauth2.googleapis.com/token',\n    headers: { 'Content-Type': 'application/x-www-form-urlencoded' },\n    body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt,\n  });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nfunction rowsToObjects(rows) {\n  if (!rows || rows.length < 2) return [];\n  const headers = rows[0];\n  return rows.slice(1).map(r => {\n    const o = {};\n    headers.forEach((h, i) => { o[h] = r[i] || ''; });\n    return o;\n  });\n}\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\n\nconst batch = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values:batchGet?ranges=CONFIGURACION!A2:B&ranges=ESTILISTAS!A1:J&ranges=CLIENTAS!A1:K&ranges=SERVICIOS!A1:I',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\n\nconst [cfgRange, estRange, cliRange, svcRange] = batch.valueRanges || [];\n\nconst config = {};\nfor (const f of (cfgRange && cfgRange.values) || []) {\n  if (f[0]) config[f[0]] = f[1] || '';\n}\n\nconst estilistas = rowsToObjects((estRange && estRange.values) || []);\nconst clientas = rowsToObjects((cliRange && cliRange.values) || []);\nconst servicios = rowsToObjects((svcRange && svcRange.values) || []);\n\nreturn [{\n  json: {\n    ...$input.first().json,\n    contexto: { config, estilistas, clientas, servicios },\n  },\n}];\n"
@@ -36,9 +43,11 @@
       "name": "Cargar contexto (Sheets)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [680, 500]
+      "position": [
+        680,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Lee historial del usuario desde /tmp/state/hist_{telefono}.json.\n// Auto-expire implícito: si > 30 min, empezamos de cero (gotcha #11).\n// Reset manual con palabras clave.\nconst fs = require('fs');\nconst path = require('path');\n\nconst j = $input.first().json;\nconst de = (j.de || '').replace(/\\D/g, '');\nconst ahora = Date.now();\nconst TTL_MS = 30 * 60 * 1000;\n\nconst dir = '/tmp/state';\ntry { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}\nconst archivo = path.join(dir, 'hist_' + de + '.json');\n\nlet mensajes = [];\ntry {\n  const raw = fs.readFileSync(archivo, 'utf8');\n  const prev = JSON.parse(raw);\n  if (prev && prev.actualizado && (ahora - prev.actualizado) < TTL_MS) {\n    mensajes = prev.mensajes || [];\n  }\n} catch (e) {}\n\n// Reset por keyword (gotcha #11)\nconst textoNorm = String(j.texto || '').trim().toLowerCase();\nif (/^(reiniciar|cancelar|reset|menu|empezar de nuevo)$/.test(textoNorm)) {\n  mensajes = [];\n  try { fs.unlinkSync(archivo); } catch (e) {}\n}\n\nreturn [{ json: { ...j, historial: mensajes } }];\n"
@@ -47,9 +56,11 @@
       "name": "Leer historial",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [920, 500]
+      "position": [
+        920,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Clasifica rol. Prioridad: DUEÑA > ESTILISTA > CLIENTA > NO_REGISTRADA.\nconst j = $input.first().json;\nconst de = (j.de || '').replace(/\\D/g, '');\nconst { estilistas = [], clientas = [] } = j.contexto || {};\n\nfunction normalizar(tel) {\n  return String(tel || '').replace(/\\D/g, '');\n}\n\nfunction buscar(lista) {\n  return lista.find(x => {\n    if (x.activo === 'false') return false;\n    const t = normalizar(x.telefono);\n    if (!t) return false;\n    return t.endsWith(de) || de.endsWith(t);\n  });\n}\n\nconst estilista = buscar(estilistas);\nlet rol, usuario;\nif (estilista) {\n  const r = String(estilista.rol || '').toLowerCase();\n  rol = (r.includes('dueñ') || r === 'duena') ? 'DUENA' : 'ESTILISTA';\n  usuario = estilista;\n} else {\n  const clienta = buscar(clientas);\n  if (clienta) {\n    rol = 'CLIENTA';\n    usuario = clienta;\n  } else {\n    rol = 'NO_REGISTRADA';\n    usuario = { telefono: de, nombre: j.nombre_perfil || '' };\n  }\n}\n\nreturn [{ json: { ...j, rol, usuario } }];\n"
@@ -58,17 +69,33 @@
       "name": "Clasificar rol",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1160, 500]
+      "position": [
+        1160,
+        500
+      ]
     },
-
     {
       "parameters": {
         "rules": {
           "values": [
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "r-duena", "leftValue": "={{ $json.rol }}", "rightValue": "DUENA", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "r-duena",
+                    "leftValue": "={{ $json.rol }}",
+                    "rightValue": "DUENA",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -76,8 +103,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "r-estilista", "leftValue": "={{ $json.rol }}", "rightValue": "ESTILISTA", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "r-estilista",
+                    "leftValue": "={{ $json.rol }}",
+                    "rightValue": "ESTILISTA",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -85,8 +126,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "r-clienta", "leftValue": "={{ $json.rol }}", "rightValue": "CLIENTA", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "r-clienta",
+                    "leftValue": "={{ $json.rol }}",
+                    "rightValue": "CLIENTA",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -94,8 +149,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "r-nuevo", "leftValue": "={{ $json.rol }}", "rightValue": "NO_REGISTRADA", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "r-nuevo",
+                    "leftValue": "={{ $json.rol }}",
+                    "rightValue": "NO_REGISTRADA",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -103,15 +172,20 @@
             }
           ]
         },
-        "options": {"fallbackOutput": "extra", "renameFallbackOutput": "fallback"}
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "fallback"
+        }
       },
       "id": "switch-rol",
       "name": "Switch por rol",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [1400, 500]
+      "position": [
+        1400,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Agente DUEÑA — real. Acceso total: caja, gastos, reportes.\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst historial = j.historial || [];\nconst usuario = j.usuario || {};\n\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst salon = cfg.SALON_NOMBRE || 'el salón';\nconst tz = 'America/Santiago';\n\nconst ahora = new Date();\nconst fmt = new Intl.DateTimeFormat('es-CL', { timeZone: tz, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false });\nconst fechaHoyLegible = fmt.format(ahora);\nconst hoyISO = new Date(ahora.toLocaleString('en-US', { timeZone: tz })).toISOString().slice(0, 10);\n\nconst systemPrompt = 'Sos ' + asist + ', asistente virtual de ' + salon + '. Estás hablando con ' + (usuario.nombre || 'la dueña') + ', la dueña del salón.\\n\\n' +\n  'Hoy es: ' + fechaHoyLegible + ' (ISO ' + hoyISO + ').\\n\\n' +\n  'Podés ayudarla a:\\n' +\n  '1. Ver caja (ingresos menos gastos) en distintos periodos → tool ver_caja.\\n' +\n  '2. Registrar un gasto → tool registrar_gasto. (TODO: verificación por foto con Vision, no implementado aún — por ahora aceptar monto+descripción texto).\\n' +\n  '3. Reporte del día → tool reporte_dia.\\n' +\n  '4. Resumen semanal → tool resumen_semanal.\\n\\n' +\n  'Reglas:\\n' +\n  '- Acceso total. No hay cosas que no puedas hacerle saber.\\n' +\n  '- Si pide algo fuera de las 4 tools (cambiar precios, editar agenda de una estilista específica, publicar en IG, agregar clienta nueva) decí que esa función todavía no la tenés programada.\\n' +\n  '- Montos siempre en CLP enteros, sin decimales.\\n' +\n  '- Mensajes cortos (WhatsApp). Cifras claras.';\n\nconst messages = [{ role: 'system', content: systemPrompt }];\nfor (const m of historial.slice(-10)) {\n  if (m.de === 'user') messages.push({ role: 'user', content: m.texto });\n  else if (m.de === 'assistant') messages.push({ role: 'assistant', content: m.texto });\n}\nmessages.push({ role: 'user', content: j.texto || '' });\n\nconst tools = [\n  {\n    type: 'function',\n    function: {\n      name: 'ver_caja',\n      description: 'Devuelve ingresos, gastos y saldo para un periodo.',\n      parameters: {\n        type: 'object',\n        properties: {\n          periodo: { type: 'string', enum: ['hoy', 'ayer', 'semana', 'mes'], description: 'Periodo predefinido' },\n        },\n        required: ['periodo'],\n      },\n    },\n  },\n  {\n    type: 'function',\n    function: {\n      name: 'registrar_gasto',\n      description: 'Registra un gasto en la hoja GASTOS.',\n      parameters: {\n        type: 'object',\n        properties: {\n          categoria: { type: 'string', enum: ['insumos', 'servicios_basicos', 'arriendo', 'otros'] },\n          monto: { type: 'number', description: 'CLP entero' },\n          descripcion: { type: 'string' },\n          fecha: { type: 'string', description: 'YYYY-MM-DD, opcional (default hoy)' },\n        },\n        required: ['categoria', 'monto', 'descripcion'],\n      },\n    },\n  },\n  {\n    type: 'function',\n    function: {\n      name: 'reporte_dia',\n      description: 'Reporte detallado de un día: citas completadas, ingresos, gastos, saldo, top servicios.',\n      parameters: {\n        type: 'object',\n        properties: {\n          fecha: { type: 'string', description: 'YYYY-MM-DD, opcional (default hoy)' },\n        },\n        required: [],\n      },\n    },\n  },\n  {\n    type: 'function',\n    function: {\n      name: 'resumen_semanal',\n      description: 'Resumen de la última semana: totales, promedio, mejor día, estilista top.',\n      parameters: { type: 'object', properties: {}, required: [] },\n    },\n  },\n];\n\nlet resp;\ntry {\n  resp = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://api.openai.com/v1/chat/completions',\n    headers: { Authorization: 'Bearer ' + $env.OPENAI_API_KEY, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ model: 'gpt-4o-mini', messages, tools, tool_choice: 'auto', temperature: 0.3 }),\n  });\n} catch (e) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Tuve un problema conectándome. Intentá en un ratito.' } }];\n}\nconst parsed = (typeof resp === 'string') ? JSON.parse(resp) : resp;\nconst msg = parsed.choices && parsed.choices[0] && parsed.choices[0].message;\nif (!msg) return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Disculpa, no pude procesar eso.' } }];\nif (msg.tool_calls && msg.tool_calls.length > 0) {\n  const tc = msg.tool_calls[0];\n  let args = {};\n  try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}\n  return [{ json: { ...j, accion: tc.function.name, args } }];\n}\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: msg.content || '' } }];\n"
@@ -120,7 +194,10 @@
       "name": "Agente DUEÑA (OpenAI)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1640, 100]
+      "position": [
+        1640,
+        100
+      ]
     },
     {
       "parameters": {
@@ -130,9 +207,11 @@
       "name": "Agente ESTILISTA (OpenAI)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1640, 300]
+      "position": [
+        1640,
+        300
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Agente CLIENTA — real. Llama OpenAI con tool calling y devuelve acción\n// estructurada (responder_texto o nombre-de-tool).\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst servicios = (j.contexto && j.contexto.servicios) || [];\nconst estilistas = (j.contexto && j.contexto.estilistas) || [];\nconst historial = j.historial || [];\nconst usuario = j.usuario || {};\n\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst salon = cfg.SALON_NOMBRE || 'el salón';\nconst tz = 'America/Santiago';\n\n// Fecha/hora server-side para evitar alucinaciones del LLM (gotcha #10)\nconst ahora = new Date();\nconst fmt = new Intl.DateTimeFormat('es-CL', {\n  timeZone: tz, weekday: 'long', year: 'numeric', month: 'long', day: 'numeric',\n  hour: '2-digit', minute: '2-digit', hour12: false,\n});\nconst fechaHoyLegible = fmt.format(ahora);\nconst hoyISO = new Date(ahora.toLocaleString('en-US', { timeZone: tz })).toISOString().slice(0, 10);\n\n// Catálogo visible para el LLM — solo servicios activos.\nconst activos = servicios.filter(s => s.activo !== 'false');\nconst catalogo = activos.map(s => {\n  const est = estilistas.find(e => e.id === s.estilista_id);\n  return '- servicio_id=' + s.id + ' | ' + s.nombre + ' | estilista=' + (est ? est.nombre : '?') + ' (id=' + (est ? est.id : '?') + ') | ' + s.duracion_min + ' min | $' + s.precio;\n}).join('\\n');\n\nconst minDias = cfg.RESERVA_ANTICIPACION_MIN_DIAS || '2';\nconst maxDias = cfg.RESERVA_VENTANA_MAX_DIAS || '28';\n\nconst systemPrompt = 'Sos ' + asist + ', la asistente virtual de ' + salon + '. Hablás en español chileno natural, cálido pero breve. Tratás de tú a las clientas.\\n\\n' +\n  'Estás hablando con: ' + (usuario.nombre || 'una clienta registrada') + '.\\n' +\n  'Hoy es: ' + fechaHoyLegible + ' (ISO ' + hoyISO + ').\\n\\n' +\n  'Servicios disponibles:\\n' + catalogo + '\\n\\n' +\n  'Tus funciones:\\n' +\n  '1. Ayudar a la clienta a consultar disponibilidad, reservar y cancelar citas.\\n' +\n  '2. Responder dudas simples de servicios, precios, ubicación del salón.\\n' +\n  '3. Para disponibilidad → tool consultar_disponibilidad. Para reservar → reservar_cita. Para cancelar → cancelar_ultima_cita.\\n' +\n  '4. Si te piden cambiar precios, ver caja o algo de gestión, decí amable que eso lo ve la dueña.\\n\\n' +\n  'Reglas duras:\\n' +\n  '- NO inventes fechas, horarios, servicios, ni IDs que no estén en el catálogo.\\n' +\n  '- Si la clienta dice \"mañana\", \"el viernes\", calculá la fecha ISO YYYY-MM-DD basándote en la fecha de hoy que te di arriba, y pasala a la tool.\\n' +\n  '- Reserva mínimo ' + minDias + ' días de anticipación, máximo ' + maxDias + ' días.\\n' +\n  '- Antes de reservar, si no estás segura del servicio+estilista+hora, confirmá con la clienta repitiendo los datos (ej: \"¿te agendo corte mujer con Ana el jueves 24 a las 10:00?\"), pero una vez confirmado llamá la tool directo — no hagas 3 idas y vueltas.\\n' +\n  '- Cuando llames reservar_cita, copiá los IDs EXACTOS de servicio_id y estilista_id del catálogo del sistema — no inventes.\\n' +\n  '- Mensajes cortos (es WhatsApp). Máximo 3 líneas salvo que te pidan detalle.';\n\nconst messages = [{ role: 'system', content: systemPrompt }];\nfor (const m of historial.slice(-10)) {\n  if (m.de === 'user') messages.push({ role: 'user', content: m.texto });\n  else if (m.de === 'assistant') messages.push({ role: 'assistant', content: m.texto });\n}\nmessages.push({ role: 'user', content: j.texto || '' });\n\nconst tools = [\n  {\n    type: 'function',\n    function: {\n      name: 'consultar_disponibilidad',\n      description: 'Devuelve slots libres para una fecha específica. Usar cuando la clienta pida hora, disponibilidad, pregunte \"qué tienes\", \"puedo ir el jueves\", etc.',\n      parameters: {\n        type: 'object',\n        properties: {\n          fecha: { type: 'string', description: 'Fecha ISO YYYY-MM-DD' },\n          servicio_interes: { type: 'string', description: 'Nombre aproximado del servicio si la clienta lo mencionó (opcional)' },\n        },\n        required: ['fecha'],\n      },\n    },\n  },\n  {\n    type: 'function',\n    function: {\n      name: 'reservar_cita',\n      description: 'Confirma y escribe la reserva en la agenda. Usar SOLO cuando tenés fecha, hora, servicio_id y estilista_id todos claros (confirmados con la clienta o inequívocos del contexto).',\n      parameters: {\n        type: 'object',\n        properties: {\n          fecha: { type: 'string', description: 'YYYY-MM-DD' },\n          hora: { type: 'string', description: 'HH:MM 24h, alineada a slot de 30 min' },\n          servicio_id: { type: 'string', description: 'ID exacto del servicio tomado del catálogo del sistema' },\n          estilista_id: { type: 'string', description: 'ID exacto de la estilista tomado del catálogo del sistema' },\n        },\n        required: ['fecha', 'hora', 'servicio_id', 'estilista_id'],\n      },\n    },\n  },\n  {\n    type: 'function',\n    function: {\n      name: 'cancelar_ultima_cita',\n      description: 'Cancela la próxima cita futura de la clienta. Sin argumentos. Usar cuando la clienta diga \"cancelá mi cita\", \"ya no puedo ir\", etc. Si tiene varias citas futuras, cancela la más próxima; si quiere una específica, pedí aclaración antes de llamar.',\n      parameters: { type: 'object', properties: {}, required: [] },\n    },\n  },\n];\n\nlet resp;\ntry {\n  resp = await this.helpers.httpRequest({\n    method: 'POST',\n    url: 'https://api.openai.com/v1/chat/completions',\n    headers: {\n      Authorization: 'Bearer ' + $env.OPENAI_API_KEY,\n      'Content-Type': 'application/json',\n    },\n    body: JSON.stringify({\n      model: 'gpt-4o-mini',\n      messages,\n      tools,\n      tool_choice: 'auto',\n      temperature: 0.4,\n    }),\n  });\n} catch (e) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Tuve un problema conectándome. Intentá de nuevo en un ratito.' } }];\n}\n\nconst parsed = (typeof resp === 'string') ? JSON.parse(resp) : resp;\nconst msg = parsed.choices && parsed.choices[0] && parsed.choices[0].message;\n\nif (!msg) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Disculpa, no pude procesar eso. ¿Me repetís?' } }];\n}\n\nif (msg.tool_calls && msg.tool_calls.length > 0) {\n  const tc = msg.tool_calls[0];\n  let args = {};\n  try { args = JSON.parse(tc.function.arguments || '{}'); } catch (e) {}\n  return [{ json: { ...j, accion: tc.function.name, args } }];\n}\n\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: msg.content || '' } }];\n"
@@ -141,9 +220,11 @@
       "name": "Agente CLIENTA (OpenAI)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1640, 500]
+      "position": [
+        1640,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Stub — Agente NO_REGISTRADA. Bienvenida + CTA de primera reserva.\nconst j = $input.first().json;\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst asist = cfg.ASISTENTE_NOMBRE || 'Camila';\nconst salon = cfg.SALON_NOMBRE || 'el salón';\nconst saludo = cfg.MENSAJE_BIENVENIDA || ('¡Hola! Soy ' + asist + ', la asistente virtual de ' + salon + '. Todavía no te tengo registrada. Contame tu nombre completo y qué servicio te gustaría reservar para armarte tu ficha.');\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: saludo } }];\n"
@@ -152,7 +233,10 @@
       "name": "Agente NO_REGISTRADA (stub)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1640, 700]
+      "position": [
+        1640,
+        700
+      ]
     },
     {
       "parameters": {
@@ -162,17 +246,33 @@
       "name": "Agente fallback",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1640, 900]
+      "position": [
+        1640,
+        900
+      ]
     },
-
     {
       "parameters": {
         "rules": {
           "values": [
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-texto", "leftValue": "={{ $json.accion }}", "rightValue": "responder_texto", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-texto",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "responder_texto",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -180,8 +280,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-dispo", "leftValue": "={{ $json.accion }}", "rightValue": "consultar_disponibilidad", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-dispo",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "consultar_disponibilidad",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -189,8 +303,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-reservar", "leftValue": "={{ $json.accion }}", "rightValue": "reservar_cita", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-reservar",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "reservar_cita",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -198,8 +326,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-cancelar", "leftValue": "={{ $json.accion }}", "rightValue": "cancelar_ultima_cita", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-cancelar",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "cancelar_ultima_cita",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -207,8 +349,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-ver-agenda", "leftValue": "={{ $json.accion }}", "rightValue": "ver_agenda_hoy", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-ver-agenda",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ver_agenda_hoy",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -216,8 +372,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-bloquear", "leftValue": "={{ $json.accion }}", "rightValue": "bloquear_horario", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-bloquear",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "bloquear_horario",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -225,8 +395,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-completada", "leftValue": "={{ $json.accion }}", "rightValue": "marcar_completada", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-completada",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "marcar_completada",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -234,8 +418,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-caja", "leftValue": "={{ $json.accion }}", "rightValue": "ver_caja", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-caja",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "ver_caja",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -243,8 +441,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-gasto", "leftValue": "={{ $json.accion }}", "rightValue": "registrar_gasto", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-gasto",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "registrar_gasto",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -252,8 +464,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-rep-dia", "leftValue": "={{ $json.accion }}", "rightValue": "reporte_dia", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-rep-dia",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "reporte_dia",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -261,8 +487,22 @@
             },
             {
               "conditions": {
-                "options": {"caseSensitive": true, "leftValue": "", "typeValidation": "loose"},
-                "conditions": [{"id": "a-rep-sem", "leftValue": "={{ $json.accion }}", "rightValue": "resumen_semanal", "operator": {"type": "string", "operation": "equals"}}],
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "a-rep-sem",
+                    "leftValue": "={{ $json.accion }}",
+                    "rightValue": "resumen_semanal",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
                 "combinator": "and"
               },
               "renameOutput": true,
@@ -270,15 +510,20 @@
             }
           ]
         },
-        "options": {"fallbackOutput": "extra", "renameFallbackOutput": "accion_desconocida"}
+        "options": {
+          "fallbackOutput": "extra",
+          "renameFallbackOutput": "accion_desconocida"
+        }
       },
       "id": "switch-accion",
       "name": "Switch acción",
       "type": "n8n-nodes-base.switch",
       "typeVersion": 3.2,
-      "position": [1880, 500]
+      "position": [
+        1880,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Handler: consultar_disponibilidad(fecha, servicio_interes?)\n// Carga AGENDA del día, cruza contra SERVICIOS + ESTILISTAS,\n// calcula slots libres respetando horarios, duración, ventana de reserva.\n// Devuelve texto formateado para WhatsApp.\nconst _crypto = require('crypto');\n\nconst j = $input.first().json;\nconst args = j.args || {};\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst servicios = (j.contexto && j.contexto.servicios) || [];\nconst estilistas = (j.contexto && j.contexto.estilistas) || [];\n\nconst fecha = args.fecha || '';\nconst interes = String(args.servicio_interes || '').toLowerCase().trim();\n\n// Parámetros del salón\nconst slot = parseInt(cfg.SLOT_MINUTOS || '30', 10);\nconst minDias = parseInt(cfg.RESERVA_ANTICIPACION_MIN_DIAS || '2', 10);\nconst maxDias = parseInt(cfg.RESERVA_VENTANA_MAX_DIAS || '28', 10);\nconst hAp = cfg.HORARIO_APERTURA || '09:00';\nconst hCi = cfg.HORARIO_CIERRE || '18:00';\nconst diasOp = (cfg.DIAS_OPERACION || 'lu,ma,mi,ju,vi,sa').split(',').map(s => s.trim().toLowerCase());\nconst tz = 'America/Santiago';\n\n// Fechas\nconst hoy = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));\nhoy.setHours(0, 0, 0, 0);\nconst target = new Date(fecha + 'T00:00:00');\nif (isNaN(target.getTime())) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No pude entender la fecha. ¿Me la decís como \"jueves 24\" o \"24 de abril\"?' } }];\n}\nconst diffDias = Math.floor((target - hoy) / 86400000);\nif (diffDias < minDias) {\n  const sug = new Date(hoy.getTime() + minDias * 86400000).toISOString().slice(0, 10);\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Las reservas son con al menos ' + minDias + ' día' + (minDias > 1 ? 's' : '') + ' de anticipación. ¿Te sirve desde el ' + sug + '?' } }];\n}\nif (diffDias > maxDias) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Solo puedo agendar hasta ' + maxDias + ' días adelante. ¿Probamos con una fecha más cercana?' } }];\n}\n\n// Día de la semana server-side (gotcha #10)\nconst mapaDias = { 0: 'do', 1: 'lu', 2: 'ma', 3: 'mi', 4: 'ju', 5: 'vi', 6: 'sa' };\nconst diaCod = mapaDias[target.getDay()];\nif (!diasOp.includes(diaCod)) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Ese día el salón está cerrado (atendemos ' + diasOp.join(', ') + '). ¿Probamos otra fecha?' } }];\n}\n\n// Matching de servicios\nlet candidatos = servicios.filter(s => s.activo !== 'false');\nif (interes) {\n  const m = candidatos.filter(s => String(s.nombre || '').toLowerCase().includes(interes));\n  if (m.length > 0) candidatos = m;\n}\nif (candidatos.length === 0) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No encontré un servicio que coincida. ¿Me decís mejor qué necesitás?' } }];\n}\n\n// Cargar AGENDA del día — re-auth Google\nfunction toB64U(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = toB64U(JSON.stringify({ iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + toB64U(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\nconst agResp = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/AGENDA!A1:S',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\nconst rows = (agResp && agResp.values) || [];\nconst headers = rows[0] || [];\nconst citas = rows.slice(1).map(r => { const o = {}; headers.forEach((h, i) => o[h] = r[i] || ''); return o; });\nconst bloqueos = citas.filter(c => c.fecha === fecha && ['reservada', 'confirmada', 'completada', 'bloqueo'].includes(String(c.estado || '').toLowerCase()));\n\n// Helpers de tiempo\nfunction parseHM(s) { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); }\nfunction fmtHM(min) { const h = Math.floor(min / 60), m = min % 60; return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }\n\n// Calcular por candidato\nconst resultados = [];\nfor (const svc of candidatos) {\n  const est = estilistas.find(e => e.id === svc.estilista_id && e.activo !== 'false');\n  if (!est) continue;\n  const dL = (est.dias_laborales || cfg.DIAS_OPERACION || '').split(',').map(s => s.trim().toLowerCase()).filter(Boolean);\n  if (dL.length && !dL.includes(diaCod)) continue;\n  const inicioMin = parseHM(est.horario_apertura || hAp);\n  const finMin = parseHM(est.horario_cierre || hCi);\n  const dur = parseInt(svc.duracion_min || slot, 10);\n\n  const ocupados = new Set();\n  for (const b of bloqueos.filter(c => c.estilista_id === est.id)) {\n    const ini = parseHM(b.hora_inicio);\n    const fin = b.hora_fin ? parseHM(b.hora_fin) : (ini + slot);\n    for (let t = ini; t < fin; t += slot) ocupados.add(t);\n  }\n\n  const libres = [];\n  for (let t = inicioMin; t + dur <= finMin; t += slot) {\n    let ok = true;\n    for (let x = t; x < t + dur; x += slot) {\n      if (ocupados.has(x)) { ok = false; break; }\n    }\n    if (ok) libres.push(fmtHM(t));\n  }\n  if (libres.length > 0) {\n    resultados.push({ estilista: est.nombre, servicio: svc.nombre, duracion: dur, precio: svc.precio, slots: libres.slice(0, 5) });\n  }\n}\n\nif (resultados.length === 0) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No tengo disponibilidad para el ' + fecha + '. ¿Probamos otro día?' } }];\n}\n\nlet texto = 'Para el ' + fecha + ' tengo:\\n';\nfor (const r of resultados) {\n  texto += '• ' + r.servicio + ' con ' + r.estilista + ' (' + r.duracion + ' min, $' + r.precio + '): ' + r.slots.join(', ') + '\\n';\n}\ntexto += '\\n¿Cuál te acomoda?';\n\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: texto } }];\n"
@@ -287,9 +532,11 @@
       "name": "Handler consultar_disponibilidad",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 500]
+      "position": [
+        2120,
+        500
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Handler: reservar_cita(fecha, hora, servicio_id, estilista_id)\n// Valida ventana, existencia de svc/est, slot libre, y hace append a AGENDA.\nconst _crypto = require('crypto');\n\nconst j = $input.first().json;\nconst args = j.args || {};\nconst cfg = (j.contexto && j.contexto.config) || {};\nconst servicios = (j.contexto && j.contexto.servicios) || [];\nconst estilistas = (j.contexto && j.contexto.estilistas) || [];\nconst usuario = j.usuario || {};\n\nconst fecha = String(args.fecha || '');\nconst hora = String(args.hora || '');\nconst servicio_id = String(args.servicio_id || '');\nconst estilista_id = String(args.estilista_id || '');\n\nif (!fecha || !hora || !servicio_id || !estilista_id) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Para reservar necesito fecha, hora, servicio y estilista. ¿Me lo decís completo?' } }];\n}\n\nconst svc = servicios.find(s => s.id === servicio_id && s.activo !== 'false');\nconst est = estilistas.find(e => e.id === estilista_id && e.activo !== 'false');\nif (!svc) return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No encontré ese servicio. ¿Me lo decís por su nombre?' } }];\nif (!est) return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No encontré esa estilista. ¿Con quién querés agendar?' } }];\nif (String(svc.estilista_id) !== String(est.id)) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: est.nombre + ' no ofrece ese servicio. ¿Elegimos otra combinación?' } }];\n}\n\nconst tz = 'America/Santiago';\nconst hoy = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));\nhoy.setHours(0, 0, 0, 0);\nconst target = new Date(fecha + 'T00:00:00');\nif (isNaN(target.getTime())) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No pude leer la fecha.' } }];\n}\nconst diffDias = Math.floor((target - hoy) / 86400000);\nconst minDias = parseInt(cfg.RESERVA_ANTICIPACION_MIN_DIAS || '2', 10);\nconst maxDias = parseInt(cfg.RESERVA_VENTANA_MAX_DIAS || '28', 10);\nif (diffDias < minDias) return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Necesito al menos ' + minDias + ' días de anticipación.' } }];\nif (diffDias > maxDias) return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Solo puedo agendar hasta ' + maxDias + ' días adelante.' } }];\n\nfunction parseHM(s) { const [h, m] = String(s).split(':').map(Number); return (h || 0) * 60 + (m || 0); }\nfunction fmtHM(min) { const h = Math.floor(min / 60), m = min % 60; return String(h).padStart(2, '0') + ':' + String(m).padStart(2, '0'); }\nconst slot = parseInt(cfg.SLOT_MINUTOS || '30', 10);\nconst dur = parseInt(svc.duracion_min || slot, 10);\nconst iniMin = parseHM(hora);\nif (iniMin % slot !== 0) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'La hora debe estar alineada a slot de ' + slot + ' min (ej: 10:00, 10:30).' } }];\n}\nconst finMin = iniMin + dur;\nconst hora_fin = fmtHM(finMin);\n\n// Auth Google\nfunction toB64U(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = toB64U(JSON.stringify({ iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + toB64U(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\n\n// Verificar slot libre\nconst ag = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/AGENDA!A1:S',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\nconst rows = (ag && ag.values) || [];\nconst hdrs = rows[0] || [];\nconst citas = rows.slice(1).map(r => { const o = {}; hdrs.forEach((h, i) => o[h] = r[i] || ''); return o; });\nconst bloq = citas.filter(c => c.fecha === fecha && String(c.estilista_id) === estilista_id && ['reservada', 'confirmada', 'completada', 'bloqueo'].includes(String(c.estado || '').toLowerCase()));\nconst ocupados = new Set();\nfor (const b of bloq) {\n  const bi = parseHM(b.hora_inicio);\n  const bf = b.hora_fin ? parseHM(b.hora_fin) : (bi + slot);\n  for (let t = bi; t < bf; t += slot) ocupados.add(t);\n}\nfor (let t = iniMin; t < finMin; t += slot) {\n  if (ocupados.has(t)) {\n    return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Uy, ese horario se ocupó justo. ¿Probamos otra hora?' } }];\n  }\n}\n\n// Append\nfunction shortId() {\n  return 'c' + Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);\n}\nconst cita_id = shortId();\nconst nowIso = new Date().toISOString().slice(0, 19).replace('T', ' ');\n// Orden headers de AGENDA (sheets_template.md):\n// id, fecha, hora_inicio, hora_fin, clienta_id, servicio_id, estilista_id, estado,\n// precio_final, forma_pago, comprobante_url, comprobante_verificado, reservado_en,\n// canal_reserva, notas, recordatorio_24h_enviado, recordatorio_2h_enviado\nconst fila = [cita_id, fecha, hora, hora_fin, usuario.id || '', servicio_id, estilista_id, 'reservada', svc.precio || '', 'pendiente', '', 'false', nowIso, 'whatsapp', '', 'false', 'false'];\n\nawait this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/AGENDA!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',\n  headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ values: [fila] }),\n});\n\nconst fmt = new Intl.DateTimeFormat('es-CL', { timeZone: tz, weekday: 'long', day: 'numeric', month: 'long' });\nconst fechaLegible = fmt.format(target);\n\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: '¡Listo! Agendé ' + svc.nombre + ' con ' + est.nombre + ' el ' + fechaLegible + ' a las ' + hora + ' ($' + (svc.precio || '0') + '). Te voy a recordar 24h y 2h antes.' } }];\n"
@@ -298,7 +545,10 @@
       "name": "Handler reservar_cita",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 300]
+      "position": [
+        2120,
+        300
+      ]
     },
     {
       "parameters": {
@@ -308,7 +558,10 @@
       "name": "Handler cancelar_ultima_cita",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 900]
+      "position": [
+        2120,
+        900
+      ]
     },
     {
       "parameters": {
@@ -318,7 +571,10 @@
       "name": "Handler ver_agenda_hoy",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 100]
+      "position": [
+        2120,
+        100
+      ]
     },
     {
       "parameters": {
@@ -328,7 +584,10 @@
       "name": "Handler bloquear_horario",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 1100]
+      "position": [
+        2120,
+        1100
+      ]
     },
     {
       "parameters": {
@@ -338,7 +597,10 @@
       "name": "Handler marcar_completada",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 1300]
+      "position": [
+        2120,
+        1300
+      ]
     },
     {
       "parameters": {
@@ -348,7 +610,10 @@
       "name": "Handler ver_caja",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 1500]
+      "position": [
+        2120,
+        1500
+      ]
     },
     {
       "parameters": {
@@ -358,7 +623,10 @@
       "name": "Handler registrar_gasto",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 1700]
+      "position": [
+        2120,
+        1700
+      ]
     },
     {
       "parameters": {
@@ -368,7 +636,10 @@
       "name": "Handler reporte_dia",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 1900]
+      "position": [
+        2120,
+        1900
+      ]
     },
     {
       "parameters": {
@@ -378,7 +649,10 @@
       "name": "Handler resumen_semanal",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 2100]
+      "position": [
+        2120,
+        2100
+      ]
     },
     {
       "parameters": {
@@ -388,9 +662,11 @@
       "name": "Acción desconocida",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2120, 700]
+      "position": [
+        2120,
+        700
+      ]
     },
-
     {
       "parameters": {
         "jsCode": "// Guarda el intercambio en /tmp/state/hist_{telefono}.json (gotcha #11).\nconst fs = require('fs');\nconst path = require('path');\n\nconst j = $input.first().json;\nconst de = (j.de || '').replace(/\\D/g, '');\nconst respuesta = j.respuesta_texto || '';\nconst ahora = Date.now();\n\nconst dir = '/tmp/state';\ntry { fs.mkdirSync(dir, { recursive: true }); } catch (e) {}\nconst archivo = path.join(dir, 'hist_' + de + '.json');\n\nlet prev = { mensajes: [], actualizado: ahora };\ntry {\n  const raw = fs.readFileSync(archivo, 'utf8');\n  const data = JSON.parse(raw);\n  if (data && Array.isArray(data.mensajes)) prev = data;\n} catch (e) {}\n\nprev.mensajes.push({ t: ahora, de: 'user', texto: j.texto || '' });\nprev.mensajes.push({ t: ahora, de: 'assistant', texto: respuesta });\nif (prev.mensajes.length > 40) prev.mensajes = prev.mensajes.slice(-40);\nprev.actualizado = ahora;\n\ntry { fs.writeFileSync(archivo, JSON.stringify(prev)); } catch (e) {}\n\nreturn [{ json: j }];\n"
@@ -399,9 +675,11 @@
       "name": "Guardar historial",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [2360, 500]
+      "position": [
+        2360,
+        500
+      ]
     },
-
     {
       "parameters": {
         "method": "POST",
@@ -409,8 +687,14 @@
         "sendHeaders": true,
         "headerParameters": {
           "parameters": [
-            {"name": "Authorization", "value": "=Bearer {{ $env.WABA_ACCESS_TOKEN }}"},
-            {"name": "Content-Type", "value": "application/json"}
+            {
+              "name": "Authorization",
+              "value": "=Bearer {{ $env.WABA_ACCESS_TOKEN }}"
+            },
+            {
+              "name": "Content-Type",
+              "value": "application/json"
+            }
           ]
         },
         "sendBody": true,
@@ -418,75 +702,411 @@
         "specifyBody": "json",
         "jsonBody": "={{ JSON.stringify({ messaging_product: 'whatsapp', to: $json.de, type: 'text', text: { body: $json.respuesta_texto, preview_url: false } }) }}",
         "options": {
-          "response": {"response": {"neverError": true, "responseFormat": "autodetect"}}
+          "response": {
+            "response": {
+              "neverError": true,
+              "responseFormat": "autodetect"
+            }
+          }
         }
       },
       "id": "http-waba-send",
       "name": "Enviar WA",
       "type": "n8n-nodes-base.httpRequest",
       "typeVersion": 4,
-      "position": [2600, 500]
+      "position": [
+        2600,
+        500
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Normaliza entrada: webhook v2 envuelve en {headers, body, query, params}.\n// Aplanamos body.* al root para que los Code nodes lean $json.de, $json.texto, etc.\nconst raw = $input.first().json;\nconst body = raw.body || {};\nreturn [{ json: { ...raw, ...body } }];\n"
+      },
+      "id": "normalizar-entrada-fix",
+      "name": "Normalizar entrada",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        420,
+        300
+      ]
     }
   ],
   "connections": {
     "Webhook interno (desde WF01)": {
-      "main": [[
-        {"node": "Responder 200 a WF01", "type": "main", "index": 0},
-        {"node": "Cargar contexto (Sheets)", "type": "main", "index": 0}
-      ]]
+      "main": [
+        [
+          {
+            "node": "Responder 200 a WF01",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Normalizar entrada",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Cargar contexto (Sheets)": {
-      "main": [[{"node": "Leer historial", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Leer historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Leer historial": {
-      "main": [[{"node": "Clasificar rol", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Clasificar rol",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Clasificar rol": {
-      "main": [[{"node": "Switch por rol", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Switch por rol",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Switch por rol": {
       "main": [
-        [{"node": "Agente DUEÑA (OpenAI)", "type": "main", "index": 0}],
-        [{"node": "Agente ESTILISTA (OpenAI)", "type": "main", "index": 0}],
-        [{"node": "Agente CLIENTA (OpenAI)", "type": "main", "index": 0}],
-        [{"node": "Agente NO_REGISTRADA (stub)", "type": "main", "index": 0}],
-        [{"node": "Agente fallback", "type": "main", "index": 0}]
+        [
+          {
+            "node": "Agente DUEÑA (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente ESTILISTA (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente CLIENTA (OpenAI)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente NO_REGISTRADA (stub)",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Agente fallback",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Agente DUEÑA (OpenAI)":         {"main": [[{"node": "Switch acción", "type": "main", "index": 0}]]},
-    "Agente ESTILISTA (OpenAI)":     {"main": [[{"node": "Switch acción", "type": "main", "index": 0}]]},
-    "Agente CLIENTA (OpenAI)":     {"main": [[{"node": "Switch acción", "type": "main", "index": 0}]]},
-    "Agente NO_REGISTRADA (stub)": {"main": [[{"node": "Switch acción", "type": "main", "index": 0}]]},
-    "Agente fallback":             {"main": [[{"node": "Switch acción", "type": "main", "index": 0}]]},
+    "Agente DUEÑA (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Switch acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente ESTILISTA (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Switch acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente CLIENTA (OpenAI)": {
+      "main": [
+        [
+          {
+            "node": "Switch acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente NO_REGISTRADA (stub)": {
+      "main": [
+        [
+          {
+            "node": "Switch acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Agente fallback": {
+      "main": [
+        [
+          {
+            "node": "Switch acción",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Switch acción": {
       "main": [
-        [{"node": "Guardar historial", "type": "main", "index": 0}],
-        [{"node": "Handler consultar_disponibilidad", "type": "main", "index": 0}],
-        [{"node": "Handler reservar_cita", "type": "main", "index": 0}],
-        [{"node": "Handler cancelar_ultima_cita", "type": "main", "index": 0}],
-        [{"node": "Handler ver_agenda_hoy", "type": "main", "index": 0}],
-        [{"node": "Handler bloquear_horario", "type": "main", "index": 0}],
-        [{"node": "Handler marcar_completada", "type": "main", "index": 0}],
-        [{"node": "Handler ver_caja", "type": "main", "index": 0}],
-        [{"node": "Handler registrar_gasto", "type": "main", "index": 0}],
-        [{"node": "Handler reporte_dia", "type": "main", "index": 0}],
-        [{"node": "Handler resumen_semanal", "type": "main", "index": 0}],
-        [{"node": "Acción desconocida", "type": "main", "index": 0}]
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler consultar_disponibilidad",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler reservar_cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler cancelar_ultima_cita",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler ver_agenda_hoy",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler bloquear_horario",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler marcar_completada",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler ver_caja",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler registrar_gasto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler reporte_dia",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Handler resumen_semanal",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Acción desconocida",
+            "type": "main",
+            "index": 0
+          }
+        ]
       ]
     },
-    "Handler consultar_disponibilidad": {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler reservar_cita":            {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler cancelar_ultima_cita":     {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler ver_agenda_hoy":           {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler bloquear_horario":         {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler marcar_completada":        {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler ver_caja":                 {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler registrar_gasto":          {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler reporte_dia":              {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Handler resumen_semanal":          {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
-    "Acción desconocida":               {"main": [[{"node": "Guardar historial", "type": "main", "index": 0}]]},
+    "Handler consultar_disponibilidad": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler reservar_cita": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler cancelar_ultima_cita": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler ver_agenda_hoy": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler bloquear_horario": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler marcar_completada": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler ver_caja": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler registrar_gasto": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler reporte_dia": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler resumen_semanal": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Acción desconocida": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
     "Guardar historial": {
-      "main": [[{"node": "Enviar WA", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Enviar WA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Normalizar entrada": {
+      "main": [
+        [
+          {
+            "node": "Cargar contexto (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
