@@ -42,11 +42,6 @@ Filas mínimas a poblar en el piloto:
 | `RECORDATORIOS_ACTIVOS` | `true` |
 | `RECORDATORIO_CITA_HORAS_PREVIAS` | `24,2` |
 | `VUELVE_PRONTO_ACTIVO` | `true` |
-| `SALON_BANCO` | (por confirmar) |
-| `SALON_CUENTA` | (por confirmar) |
-| `SALON_TIPO_CUENTA` | (por confirmar) |
-| `SALON_RUT` | (por confirmar) |
-| `SALON_TITULAR` | (por confirmar) |
 | `INSTAGRAM_HANDLE` | (por confirmar) |
 | `DIRECTORIO_WHATSAPP` | (igual a SALON_TELEFONO o derivado) |
 | `MENSAJE_BIENVENIDA` | Copy que Camila usa con clientas no registradas |
@@ -85,9 +80,16 @@ Filas mínimas a poblar en el piloto:
 | `horario_apertura` | time `HH:MM` | Override del horario del salón si aplica (opcional) |
 | `horario_cierre` | time `HH:MM` | Override (opcional) |
 | `dias_laborales` | string | CSV `lu,ma,mi,ju,vi,sa` — override del salón si aplica |
+| `banco` | string | Nombre del banco (ej: `Banco Estado`, `Santander`) |
+| `tipo_cuenta` | string | `vista` / `corriente` / `ahorro` / `rut` |
+| `numero_cuenta` | string | Número de cuenta |
+| `rut_titular` | string | RUT con guión (`12345678-9`) |
+| `nombre_titular` | string | Nombre completo del titular de la cuenta |
 | `activo` | bool | `true`/`false` — para pausar sin borrar |
 
-**Piloto:** 4 filas (3 peluqueras + 1 masajista/manicurista). Nombres y teléfonos por confirmar con la dueña.
+**Datos bancarios por estilista:** cada estilista cobra directo en su cuenta, no existe cuenta "del salón". Carla (dueña) usa su cuenta personal como estilista más. El bot **debe forzar la elección de estilista antes de mostrar datos de pago** — nunca hay un fallback a "cuenta genérica del salón".
+
+**Piloto:** 4 filas (3 peluqueras + 1 masajista/manicurista). Nombres, teléfonos y datos bancarios por confirmar con la dueña.
 
 ---
 

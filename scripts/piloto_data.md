@@ -26,11 +26,6 @@ RESERVA_VENTANA_MAX_DIAS	28	Reserva máxima hasta N días adelante
 RECORDATORIOS_ACTIVOS	true	Kill-switch maestro de recordatorios
 RECORDATORIO_CITA_HORAS_PREVIAS	24,2	Horas antes a enviar recordatorio
 VUELVE_PRONTO_ACTIVO	true	Kill-switch de retención
-SALON_BANCO	BancoEstado	Banco de la cuenta para transferencias
-SALON_CUENTA	12345678901	Número de cuenta
-SALON_TIPO_CUENTA	Cuenta Vista	Tipo de cuenta
-SALON_RUT	13.456.789-K	RUT titular
-SALON_TITULAR	Carla Andrea Ramírez Soto	Titular de la cuenta
 INSTAGRAM_HANDLE	peluqueriaestiloycolor	Handle IG (sin @)
 DIRECTORIO_WHATSAPP	+56999351493	Teléfono público del bot
 SOPORTE_TECNICO_WHATSAPP	+56990921299	Alertas de error (implementador)
@@ -41,19 +36,20 @@ MENSAJE_BIENVENIDA	¡Hola! Soy Camila, la asistente virtual de Estilo y Color. T
 
 ## Hoja ESTILISTAS
 
-Headers (fila 1): `id | nombre | telefono | rol | especialidades | comision_porcentaje | horario_apertura | horario_cierre | dias_laborales | activo`
+Headers (fila 1): `id | nombre | telefono | rol | especialidades | comision_porcentaje | horario_apertura | horario_cierre | dias_laborales | banco | tipo_cuenta | numero_cuenta | rut_titular | nombre_titular | activo`
 
 ```
-e001	Carla Ramírez	+56990921299	dueña	corte,color,mechas,tratamiento	0	09:00	18:00	lu,ma,mi,ju,vi,sa	true
-e002	Valentina Muñoz	+56912345002	peluquera	corte,color,peinado	45	09:00	18:00	lu,ma,mi,ju,vi,sa	true
-e003	Javiera Torres	+56912345003	peluquera	corte,peinado	40	10:00	18:00	ma,mi,ju,vi,sa	true
-e004	Daniela Contreras	+56912345004	masajista	masajes,manicure,pedicure	50	09:00	17:00	lu,ma,mi,ju,vi	true
+e001	Carla Ramírez	+56990921299	dueña	corte,color,mechas,tratamiento	0	09:00	18:00	lu,ma,mi,ju,vi,sa					true
+e002	Valentina Muñoz	+56912345002	peluquera	corte,color,peinado	45	09:00	18:00	lu,ma,mi,ju,vi,sa					true
+e003	Javiera Torres	+56912345003	peluquera	corte,peinado	40	10:00	18:00	ma,mi,ju,vi,sa					true
+e004	Daniela Contreras	+56912345004	masajista	masajes,manicure,pedicure	50	09:00	17:00	lu,ma,mi,ju,vi					true
 ```
 
 Notas:
 - **Carla es dueña**. Se le deja `comision_porcentaje=0` porque al ser la dueña todos los ingresos de sus servicios le quedan al salón (ella misma). El cálculo de comisión en `marcar_completada` = 0 para ella.
 - **Javiera empieza 10am** y no trabaja lunes → horario/días override.
 - **Daniela** no trabaja sábado y cierra 17:00.
+- **Datos bancarios por estilista** (columnas `banco`, `tipo_cuenta`, `numero_cuenta`, `rut_titular`, `nombre_titular`): cada una cobra directo en su cuenta. No existe cuenta "del salón". La dueña Carla también cobra con su cuenta personal cuando atiende. Valores vacíos en el seed — los completa Carla antes del go-live.
 
 ---
 

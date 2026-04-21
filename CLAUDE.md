@@ -42,8 +42,9 @@ Parámetros configurables ya comprometidos (lista viva — todos en hoja `CONFIG
 - `RESERVA_VENTANA_MAX_DIAS` (default 28)
 - `RECORDATORIOS_ACTIVOS` (kill-switch)
 - `RECORDATORIO_CITA_HORAS_PREVIAS` (lista: `24,2`)
-- `SALON_BANCO`, `SALON_CUENTA`, `SALON_RUT`, `SALON_TIPO_CUENTA`, `SALON_TITULAR`
 - `DIRECTORIO_WHATSAPP`, `SOPORTE_TECNICO_WHATSAPP`, `DRY_RUN`, `DASHBOARD_KEY`
+
+**Datos bancarios = por estilista, no por salón.** Cada estilista cobra en su propia cuenta (hoja `ESTILISTAS`, columnas `banco`, `tipo_cuenta`, `numero_cuenta`, `rut_titular`, `nombre_titular`). No existe cuenta "del salón"; la dueña Carla cobra como estilista. El bot **debe forzar elegir estilista antes de mostrar datos de pago** — nunca hay fallback a cuenta genérica.
 
 ## Regla DURA #2 — Proyecto independiente
 

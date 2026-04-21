@@ -24,7 +24,7 @@ from onboarding_check import cargar_config, token_google_sheets, http_json  # no
 HOJAS = [
     ("CONFIGURACION", ["parametro", "valor", "descripcion"]),
     ("CLIENTAS", ["id", "nombre", "telefono", "email", "fecha_registro", "ultima_visita", "ultima_estilista_id", "preferencias", "notas", "tags", "vuelve_pronto_ultimo_envio"]),
-    ("ESTILISTAS", ["id", "nombre", "telefono", "rol", "especialidades", "comision_porcentaje", "horario_apertura", "horario_cierre", "dias_laborales", "activo"]),
+    ("ESTILISTAS", ["id", "nombre", "telefono", "rol", "especialidades", "comision_porcentaje", "horario_apertura", "horario_cierre", "dias_laborales", "banco", "tipo_cuenta", "numero_cuenta", "rut_titular", "nombre_titular", "activo"]),
     ("SERVICIOS", ["id", "nombre", "estilista_id", "duracion_min", "precio", "frecuencia_sugerida_dias", "categoria", "activo"]),
     ("AGENDA", ["id", "fecha", "hora_inicio", "hora_fin", "clienta_id", "servicio_id", "estilista_id", "estado", "precio_final", "forma_pago", "comprobante_url", "comprobante_verificado", "reservado_en", "canal_reserva", "notas", "recordatorio_24h_enviado", "recordatorio_2h_enviado"]),
     ("GASTOS", ["id", "fecha", "categoria", "monto", "descripcion", "comprobante_url", "comprobante_ocr", "registrado_por", "registrado_en"]),
@@ -48,11 +48,6 @@ CONFIGURACION_ROWS = [
     ("RECORDATORIOS_ACTIVOS", "true", "Kill-switch maestro de recordatorios"),
     ("RECORDATORIO_CITA_HORAS_PREVIAS", "24,2", "Horas antes a enviar recordatorio"),
     ("VUELVE_PRONTO_ACTIVO", "true", "Kill-switch de retención"),
-    ("SALON_BANCO", "BancoEstado", "Banco de la cuenta para transferencias"),
-    ("SALON_CUENTA", "12345678901", "Número de cuenta"),
-    ("SALON_TIPO_CUENTA", "Cuenta Vista", "Tipo de cuenta"),
-    ("SALON_RUT", "13.456.789-K", "RUT titular"),
-    ("SALON_TITULAR", "Carla Andrea Ramírez Soto", "Titular de la cuenta"),
     ("INSTAGRAM_HANDLE", "peluqueriaestiloycolor", "Handle IG (sin @)"),
     ("DIRECTORIO_WHATSAPP", "+56999351493", "Teléfono público del bot"),
     ("SOPORTE_TECNICO_WHATSAPP", "+56990921299", "Alertas de error (implementador)"),
@@ -60,10 +55,10 @@ CONFIGURACION_ROWS = [
 ]
 
 ESTILISTAS_ROWS = [
-    ("e001", "Carla Ramírez", "+56990921299", "dueña", "corte,color,mechas,tratamiento", "0", "09:00", "18:00", "lu,ma,mi,ju,vi,sa", "true"),
-    ("e002", "Valentina Muñoz", "+56912345002", "peluquera", "corte,color,peinado", "45", "09:00", "18:00", "lu,ma,mi,ju,vi,sa", "true"),
-    ("e003", "Javiera Torres", "+56912345003", "peluquera", "corte,peinado", "40", "10:00", "18:00", "ma,mi,ju,vi,sa", "true"),
-    ("e004", "Daniela Contreras", "+56912345004", "masajista", "masajes,manicure,pedicure", "50", "09:00", "17:00", "lu,ma,mi,ju,vi", "true"),
+    ("e001", "Carla Ramírez", "+56990921299", "dueña", "corte,color,mechas,tratamiento", "0", "09:00", "18:00", "lu,ma,mi,ju,vi,sa", "", "", "", "", "", "true"),
+    ("e002", "Valentina Muñoz", "+56912345002", "peluquera", "corte,color,peinado", "45", "09:00", "18:00", "lu,ma,mi,ju,vi,sa", "", "", "", "", "", "true"),
+    ("e003", "Javiera Torres", "+56912345003", "peluquera", "corte,peinado", "40", "10:00", "18:00", "ma,mi,ju,vi,sa", "", "", "", "", "", "true"),
+    ("e004", "Daniela Contreras", "+56912345004", "masajista", "masajes,manicure,pedicure", "50", "09:00", "17:00", "lu,ma,mi,ju,vi", "", "", "", "", "", "true"),
 ]
 
 SERVICIOS_ROWS = [

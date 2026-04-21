@@ -89,12 +89,9 @@ Estos valores se setean como env vars del servicio n8n **y también** en la hoja
 | `ASISTENTE_NOMBRE` | Nombre del bot | Camila |
 | `SALON_DIRECCION` | Dirección física | (por confirmar) |
 | `SALON_TELEFONO` | Teléfono público | (chip WABA) |
-| `SALON_BANCO` | Banco de la cuenta | (por confirmar) |
-| `SALON_CUENTA` | N° cuenta | (por confirmar) |
-| `SALON_RUT` | RUT del salón o dueña | (por confirmar) |
-| `SALON_TIPO_CUENTA` | Vista / Corriente / Ahorro | (por confirmar) |
-| `SALON_TITULAR` | Titular de la cuenta | (por confirmar) |
 | `INSTAGRAM_HANDLE` | @handle IG | (por confirmar) |
+
+**Datos bancarios = por estilista, no del salón.** Van en columnas de la hoja `ESTILISTAS`: `banco`, `tipo_cuenta`, `numero_cuenta`, `rut_titular`, `nombre_titular`. Cada estilista cobra en su cuenta personal (incluida la dueña).
 
 ---
 
