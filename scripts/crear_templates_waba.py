@@ -82,6 +82,26 @@ TEMPLATES = [
             }
         ],
     },
+    {
+        "name": "reprogramacion_cita",
+        "category": "UTILITY",
+        "language": "es",
+        "components": [
+            {
+                "type": "BODY",
+                "text": (
+                    "Hola {{1}}, te escribo de {{2}}. Tu cita de {{3}} del {{4}} con {{5}} "
+                    "tiene que reagendarse por un imprevisto. Por favor, respondé este mensaje "
+                    "con un horario que te acomode y buscamos un nuevo día. ¡Gracias por la paciencia!"
+                ),
+                "example": {
+                    "body_text": [[
+                        "María", "Estilo y Color", "Corte mujer", "viernes 25 de abril a las 15:00", "Valentina"
+                    ]]
+                },
+            }
+        ],
+    },
 ]
 
 
