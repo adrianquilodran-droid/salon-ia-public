@@ -731,6 +731,19 @@
         420,
         300
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handler: publicar_instagram → invoca WF08 vía webhook interno.\nconst j = $input.first().json;\nconst args = j.args || {};\nconst wamedia = args.waba_media_id || j.imagen_id || '';\nif (!wamedia) {\n  return [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'No recibí imagen junto a tu mensaje. Mandame la foto con un caption del estilo \"publicá esto: nombre clienta + servicio\" y la subo a Instagram.' } }];\n}\ntry {\n  await this.helpers.httpRequest({\n    method: 'POST',\n    url: ($env.WEBHOOK_URL || 'https://n8n-salon-ia.80-241-209-32.nip.io/') + 'webhook/wf08-publicar-ig',\n    headers: { 'Content-Type': 'application/json' },\n    body: JSON.stringify({\n      waba_media_id: wamedia,\n      caption_sugerido: args.caption_sugerido || j.texto || '',\n      clienta_nombre: args.clienta_nombre || '',\n      servicio_nombre: args.servicio_nombre || '',\n      \"dueña_telefono\": j.de || '',\n    }),\n    timeout: 5000,\n  });\n} catch (e) { /* fire-and-forget */ }\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: 'Dale, estoy subiendo la foto a Instagram. En un ratito te aviso cuando esté publicada.' } }];\n"
+      },
+      "id": "handler-publicar-instagram",
+      "name": "Handler publicar_instagram",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2120,
+        2200
+      ]
     }
   ],
   "connections": {
@@ -1102,6 +1115,17 @@
         [
           {
             "node": "Cargar contexto (Sheets)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler publicar_instagram": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
             "type": "main",
             "index": 0
           }
