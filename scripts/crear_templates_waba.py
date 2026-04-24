@@ -1,14 +1,16 @@
 #!/usr/bin/env python3
 """
-crear_templates_waba.py — Registra las 3 plantillas WABA del piloto.
+crear_templates_waba.py — Registra las 4 plantillas WABA del piloto.
 
 Uso:
     python crear_templates_waba.py [--config scripts/salon_config.json]
 
 Crea (o reporta si ya existen):
-  - recordatorio_cita_24h (UTILITY, es, 5 vars)
-  - recordatorio_cita_2h  (UTILITY, es, 5 vars)
-  - vuelve_pronto         (MARKETING, es, 3 vars)
+  - recordatorio_cita_24h (UTILITY, es, 5 vars) — consumido por WF04
+  - recordatorio_cita_2h  (UTILITY, es, 5 vars) — consumido por WF04
+  - vuelve_pronto         (MARKETING, es, 3 vars) — consumido por WF11
+  - reprogramacion_cita   (UTILITY, es, 5 vars) — para avisos fuera de
+    ventana 24h cuando una estilista cancela su tarde y hay citas afectadas.
 
 Nota: Meta tarda 24-48h en aprobar. Este script solo ENVÍA la solicitud.
 """
