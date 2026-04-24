@@ -37,7 +37,7 @@ Tiempo: ~20 min.
 2. Crear las 10 hojas según [`sheets_template.md`](sheets_template.md), **con los nombres exactos** (mayúsculas, sin tildes): `CONFIGURACION`, `CLIENTAS`, `ESTILISTAS`, `SERVICIOS`, `AGENDA`, `GASTOS`, `PAGOS`, `INSCRIPCIONES`, `METRICAS_USO`, `ERRORES_LOG`.
 3. Fila 1 de cada hoja = headers exactos de la tabla en `sheets_template.md`.
 4. Poblar **CONFIGURACION** con los valores del salón (al menos los parámetros mínimos listados en el template).
-5. Poblar **ESTILISTAS** con las 4 estilistas del piloto.
+5. Poblar **ESTILISTAS** con las estilistas del salón (1 o más — el sistema es agnóstico al número).
 6. Poblar **SERVICIOS** con el catálogo por estilista.
 7. Compartir la planilla con el email del Service Account como **Editor**.
 8. Copiar el ID de la planilla (parte de la URL entre `/d/` y `/edit`) — va a env var `GOOGLE_SPREADSHEET_ID`.
