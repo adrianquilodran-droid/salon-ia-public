@@ -12,7 +12,10 @@
       "name": "Webhook interno (desde WF02)",
       "type": "n8n-nodes-base.webhook",
       "typeVersion": 2,
-      "position": [200, 300],
+      "position": [
+        200,
+        300
+      ],
       "webhookId": "wf08-publicar-ig",
       "notes": "Invocado por Handler publicar_instagram de WF02. Body: { waba_media_id, caption_sugerido, clienta_nombre?, servicio_nombre?, dueña_telefono }"
     },
@@ -20,13 +23,18 @@
       "parameters": {
         "respondWith": "text",
         "responseBody": "OK",
-        "options": {"responseCode": 200}
+        "options": {
+          "responseCode": 200
+        }
       },
       "id": "node-ack",
       "name": "Responder 200 a WF02",
       "type": "n8n-nodes-base.respondToWebhook",
       "typeVersion": 1,
-      "position": [400, 180]
+      "position": [
+        400,
+        180
+      ]
     },
     {
       "parameters": {
@@ -36,7 +44,10 @@
       "name": "Normalizar entrada",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [400, 360]
+      "position": [
+        400,
+        360
+      ]
     },
     {
       "parameters": {
@@ -46,17 +57,23 @@
       "name": "Descargar imagen WABA",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [600, 360]
+      "position": [
+        600,
+        360
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Subir imagen a Google Drive (owned by el SA) y marcar pública.\n// Instagram Graph API necesita URL pública accessible para el upload.\nconst _crypto = require('crypto');\nconst j = $input.first().json;\nif (j._error) return [{ json: j }];\n\nfunction b64u(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = b64u(JSON.stringify({\n    iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL,\n    scope: 'https://www.googleapis.com/auth/drive.file',\n    aud: 'https://oauth2.googleapis.com/token',\n    iat: now, exp: now + 3600,\n  }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + b64u(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nconst tok = await getToken.call(this);\n// Upload multipart simple\nconst boundary = '-------FormBoundary' + Math.random().toString(36).slice(2);\nconst meta = JSON.stringify({ name: 'salon-ig-' + Date.now() + '.jpg' });\nconst body = [\n  '--' + boundary,\n  'Content-Type: application/json; charset=UTF-8',\n  '',\n  meta,\n  '--' + boundary,\n  'Content-Type: ' + j.image_mime,\n  'Content-Transfer-Encoding: base64',\n  '',\n  j.image_b64,\n  '--' + boundary + '--',\n].join('\\r\\n');\n\nconst up = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://www.googleapis.com/upload/drive/v3/files?uploadType=multipart',\n  headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'multipart/related; boundary=' + boundary },\n  body,\n});\nconst file = typeof up === 'string' ? JSON.parse(up) : up;\nconst fileId = file.id;\n\n// Make public (anyone with link)\nawait this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://www.googleapis.com/drive/v3/files/' + fileId + '/permissions',\n  headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ role: 'reader', type: 'anyone' }),\n});\n\n// URL directa: usa uc?export=view&id=FILE_ID (funciona para IG)\nconst publicUrl = 'https://drive.google.com/uc?export=view&id=' + fileId;\nreturn [{ json: { ...j, drive_file_id: fileId, public_image_url: publicUrl } }];\n"
+        "jsCode": "// Sube la imagen a Cloudinary (cuenta OptimIQ AI) y devuelve URL pública.\n// Signed upload: SHA1(params ordenados + api_secret).\nconst _crypto = require('crypto');\nconst j = $input.first().json;\nif (j._error) return [{ json: j }];\n\nconst CLOUD = $env.CLOUDINARY_CLOUD_NAME;\nconst KEY = $env.CLOUDINARY_API_KEY;\nconst SECRET = $env.CLOUDINARY_API_SECRET;\nif (!CLOUD || !KEY || !SECRET) {\n  return [{ json: { ...j, _error: 'Cloudinary env vars no configuradas' } }];\n}\n\nconst ts = String(Math.floor(Date.now() / 1000));\nconst folder = 'salon-ig';\n// Sign: params alphabetical + secret\nconst toSign = 'folder=' + folder + '&timestamp=' + ts + SECRET;\nconst signature = _crypto.createHash('sha1').update(toSign).digest('hex');\n\nconst boundary = '----FormB' + _crypto.randomBytes(8).toString('hex');\n\nfunction part(name, value) {\n  return Buffer.concat([\n    Buffer.from('--' + boundary + '\\r\\n'),\n    Buffer.from('Content-Disposition: form-data; name=\"' + name + '\"\\r\\n\\r\\n'),\n    Buffer.from(value),\n    Buffer.from('\\r\\n'),\n  ]);\n}\n\nconst fileField = Buffer.concat([\n  Buffer.from('--' + boundary + '\\r\\n'),\n  Buffer.from('Content-Disposition: form-data; name=\"file\"\\r\\n\\r\\n'),\n  Buffer.from('data:' + j.image_mime + ';base64,' + j.image_b64),\n  Buffer.from('\\r\\n'),\n]);\n\nconst body = Buffer.concat([\n  fileField,\n  part('api_key', KEY),\n  part('timestamp', ts),\n  part('signature', signature),\n  part('folder', folder),\n  Buffer.from('--' + boundary + '--\\r\\n'),\n]);\n\nconst resp = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://api.cloudinary.com/v1_1/' + CLOUD + '/image/upload',\n  headers: { 'Content-Type': 'multipart/form-data; boundary=' + boundary },\n  body,\n});\nconst parsed = (typeof resp === 'string') ? JSON.parse(resp) : resp;\nif (!parsed.secure_url) {\n  return [{ json: { ...j, _error: 'Cloudinary upload fail: ' + JSON.stringify(parsed).slice(0, 200) } }];\n}\nreturn [{ json: { ...j, public_image_url: parsed.secure_url, cloudinary_public_id: parsed.public_id } }];\n"
       },
       "id": "node-upload-drive",
-      "name": "Subir a Drive (público)",
+      "name": "Subir a Cloudinary",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [800, 360]
+      "position": [
+        800,
+        360
+      ]
     },
     {
       "parameters": {
@@ -66,17 +83,23 @@
       "name": "Generar caption (Vision)",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1000, 360]
+      "position": [
+        1000,
+        360
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Subir media a IG + publicar (2 pasos).\nconst j = $input.first().json;\nif (j._error) return [{ json: j }];\nif (!$env.IG_USER_ID || !$env.IG_ACCESS_TOKEN) {\n  return [{ json: { ...j, _error: 'IG_USER_ID/IG_ACCESS_TOKEN vacíos — falta OAuth Business Login' } }];\n}\n\n// 1) Crear media container\nconst container = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://graph.facebook.com/v21.0/' + $env.IG_USER_ID + '/media',\n  headers: { Authorization: 'Bearer ' + $env.IG_ACCESS_TOKEN, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ image_url: j.public_image_url, caption: j.caption }),\n});\nconst c = typeof container === 'string' ? JSON.parse(container) : container;\nif (!c.id) return [{ json: { ...j, _error: 'container fail: ' + JSON.stringify(c).slice(0,200) } }];\n\n// 2) Publicar\nconst pub = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://graph.facebook.com/v21.0/' + $env.IG_USER_ID + '/media_publish',\n  headers: { Authorization: 'Bearer ' + $env.IG_ACCESS_TOKEN, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ creation_id: c.id }),\n});\nconst p = typeof pub === 'string' ? JSON.parse(pub) : pub;\nconst permalink = p.id ? 'https://www.instagram.com/p/' + p.id + '/' : '';\nreturn [{ json: { ...j, ig_post_id: p.id, ig_permalink: permalink } }];\n"
+        "jsCode": "// Subir media a IG + publicar (2 pasos).\nconst j = $input.first().json;\nif (j._error) return [{ json: j }];\nif (!$env.IG_USER_ID || !$env.IG_ACCESS_TOKEN) {\n  return [{ json: { ...j, _error: 'IG_USER_ID/IG_ACCESS_TOKEN vacíos — falta OAuth Business Login' } }];\n}\n\n// 1) Crear media container\nconst container = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://graph.instagram.com/v21.0/' + $env.IG_USER_ID + '/media',\n  headers: { Authorization: 'Bearer ' + $env.IG_ACCESS_TOKEN, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ image_url: j.public_image_url, caption: j.caption }),\n});\nconst c = typeof container === 'string' ? JSON.parse(container) : container;\nif (!c.id) return [{ json: { ...j, _error: 'container fail: ' + JSON.stringify(c).slice(0,200) } }];\n\n// 2) Publicar\nconst pub = await this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://graph.instagram.com/v21.0/' + $env.IG_USER_ID + '/media_publish',\n  headers: { Authorization: 'Bearer ' + $env.IG_ACCESS_TOKEN, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ creation_id: c.id }),\n});\nconst p = typeof pub === 'string' ? JSON.parse(pub) : pub;\nconst permalink = p.id ? 'https://www.instagram.com/p/' + p.id + '/' : '';\nreturn [{ json: { ...j, ig_post_id: p.id, ig_permalink: permalink } }];\n"
       },
       "id": "node-publish-ig",
       "name": "Publicar en Instagram",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1200, 360]
+      "position": [
+        1200,
+        360
+      ]
     },
     {
       "parameters": {
@@ -86,32 +109,83 @@
       "name": "Notificar a la dueña",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [1400, 360]
+      "position": [
+        1400,
+        360
+      ]
     }
   ],
   "connections": {
     "Webhook interno (desde WF02)": {
       "main": [
         [
-          {"node": "Normalizar entrada", "type": "main", "index": 0},
-          {"node": "Responder 200 a WF02", "type": "main", "index": 0}
+          {
+            "node": "Normalizar entrada",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "Responder 200 a WF02",
+            "type": "main",
+            "index": 0
+          }
         ]
       ]
     },
     "Normalizar entrada": {
-      "main": [[{"node": "Descargar imagen WABA", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Descargar imagen WABA",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Descargar imagen WABA": {
-      "main": [[{"node": "Subir a Drive (público)", "type": "main", "index": 0}]]
-    },
-    "Subir a Drive (público)": {
-      "main": [[{"node": "Generar caption (Vision)", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Subir a Cloudinary",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Generar caption (Vision)": {
-      "main": [[{"node": "Publicar en Instagram", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Publicar en Instagram",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     },
     "Publicar en Instagram": {
-      "main": [[{"node": "Notificar a la dueña", "type": "main", "index": 0}]]
+      "main": [
+        [
+          {
+            "node": "Notificar a la dueña",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Subir a Cloudinary": {
+      "main": [
+        [
+          {
+            "node": "Generar caption (Vision)",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
@@ -122,5 +196,5 @@
     "saveDataErrorExecution": "all",
     "errorWorkflow": "eXoJXMPQ3JtEMe5m"
   },
-  "active": false
+  "active": true
 }
