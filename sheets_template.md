@@ -114,25 +114,38 @@ Una sola hoja. Cada servicio está atado a una estilista (por eso `estilista_id`
 
 La hoja con más escrituras. Cada fila = una cita. Es también el **histórico completo de trabajos** por clienta (filtrando por `clienta_id` + `estado=completada`).
 
-| Columna | Tipo | Descripción |
+**Schema real vigente (18 columnas A–R, escrito por `Handler reservar_cita` y `Handler bloquear_horario`):**
+
+| Col | Header (fila 1) | Tipo | Descripción |
+|---|---|---|---|
+| A | `id` | string | ID interno |
+| B | `fecha` | date `YYYY-MM-DD` | Día de la cita |
+| C | `hora_inicio` | time `HH:MM` | Alineada a slot |
+| D | `hora_fin` | time `HH:MM` | Calculada = inicio + duración_servicio |
+| E | `clienta_id` | string | FK CLIENTAS (o `BLOQUEO`) |
+| F | `servicio_id` | string | FK SERVICIOS (vacío en bloqueos) |
+| G | `estilista_id` | string | FK ESTILISTAS |
+| H | `estado` | enum | `reservada` / `confirmada` / `completada` / `cancelada` / `no_show` / `reprogramacion_pendiente` / `bloqueo` |
+| I | `precio_final` | number | Puede diferir del precio del servicio |
+| J | `forma_pago` | enum | `transferencia` / `efectivo` / `pendiente` |
+| K | `comprobante_url` | string | Si fue transferencia |
+| L | `recordatorio_24h_enviado` | bool | Para idempotencia del scheduler |
+| M | `created_at` | datetime | Timestamp del agendamiento |
+| N | `canal_reserva` | enum | `whatsapp` / `dueña_manual` / `estilista_manual` |
+| O | `notas` | string | Texto libre. **Hasta Fix 1.2 esta col se sobreescribía con `bundle_id` o `motivo`; tras Fix 1.2 vuelve a ser libre.** |
+| P | `recordatorio_2h_enviado` | bool | |
+| Q | `no_show` | bool | |
+| R | `gcal_event_id` | string | ID del evento en Google Calendar (necesario para borrar al cancelar). |
+
+**Tras Fix 1.2 se agregan dos columnas adicionales (rango efectivo A–U):**
+
+| Col | Header | Descripción |
 |---|---|---|
-| `id` | string | ID interno |
-| `fecha` | date `YYYY-MM-DD` | Día de la cita |
-| `hora_inicio` | time `HH:MM` | Alineada a slot |
-| `hora_fin` | time `HH:MM` | Calculada = inicio + duración_servicio |
-| `clienta_id` | string | FK CLIENTAS |
-| `servicio_id` | string | FK SERVICIOS |
-| `estilista_id` | string | FK ESTILISTAS (redundante con servicio pero facilita queries) |
-| `estado` | enum | `reservada` / `confirmada` / `completada` / `cancelada` / `no_show` / `reprogramacion_pendiente` |
-| `precio_final` | number | Puede diferir del precio del servicio (descuento, ajuste) |
-| `forma_pago` | enum | `transferencia` / `efectivo` / `pendiente` |
-| `comprobante_url` | string | Si fue transferencia |
-| `comprobante_verificado` | bool | Vision marcó ok |
-| `reservado_en` | datetime | Timestamp del agendamiento |
-| `canal_reserva` | enum | `whatsapp` / `dueña_manual` / `estilista_manual` |
-| `notas` | string | Texto libre (ej: "cliente pide sin aclarado") |
-| `recordatorio_24h_enviado` | bool | Para idempotencia del scheduler |
-| `recordatorio_2h_enviado` | bool | Idem |
+| S | (libre) | Reservado para uso futuro. |
+| T | `bundle_id` | Sufijo de 5 chars cuando una reserva incluye combo multi-servicio. Vacío en citas simples. |
+| U | `motivo_bloqueo` | Texto libre del motivo cuando `estado=bloqueo`. |
+
+Nota: las lecturas de WF02 usan los headers de fila 1 para indexar (no posiciones fijas), así que renombrar un header rompe handlers. Cualquier expansión futura debe **agregar al final**, no insertar en medio.
 
 **Bloqueos de agenda** (la estilista marca un día/rango como no disponible) también van en esta hoja con `clienta_id=BLOQUEO` y `estado=bloqueo`. Simplifica el motor de disponibilidad.
 
