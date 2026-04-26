@@ -289,6 +289,53 @@ def check_configuracion(cfg: dict, token: str | None, r: Resultado) -> None:
             r.check(f"param[{p}]", "fail", "vacío o ausente")
 
 
+def check_estilistas_calendar(cfg: dict, token: str | None, r: Resultado) -> None:
+    """Cada estilista con activo != false debe tener calendar_id no vacío."""
+    print("\n[3b] Hoja ESTILISTAS — calendar_id por estilista activa")
+    if not token:
+        r.check("estilistas.calendar_id", "fail", "sin token — skip")
+        return
+    sid = cfg["google"]["spreadsheet_id"]
+    url = f"https://sheets.googleapis.com/v4/spreadsheets/{sid}/values/ESTILISTAS!A1:Z"
+    status, data = http_json(url, headers={"Authorization": f"Bearer {token}"})
+    if status != 200 or not isinstance(data, dict):
+        r.check("estilistas.read", "fail", f"HTTP {status}")
+        return
+    rows = data.get("values", []) or []
+    if len(rows) < 2:
+        r.check("estilistas.read", "warn", "hoja vacía")
+        return
+    headers = rows[0]
+    try:
+        idx_id = headers.index("id")
+        idx_nombre = headers.index("nombre")
+    except ValueError:
+        r.check("estilistas.headers", "fail", "faltan headers id/nombre")
+        return
+    idx_activo = headers.index("activo") if "activo" in headers else -1
+    idx_cal = headers.index("calendar_id") if "calendar_id" in headers else -1
+    if idx_cal == -1:
+        r.check("estilistas.calendar_id", "fail",
+                "no existe la columna 'calendar_id' en ESTILISTAS")
+        return
+    activas = 0
+    for row in rows[1:]:
+        row = list(row) + [""] * (max(idx_id, idx_nombre, idx_activo, idx_cal) + 1 - len(row))
+        activo = (row[idx_activo] if idx_activo >= 0 else "true").strip().lower()
+        if activo == "false":
+            continue
+        activas += 1
+        eid = row[idx_id] or "(sin id)"
+        nombre = row[idx_nombre] or "(sin nombre)"
+        cal = (row[idx_cal] or "").strip()
+        if cal:
+            r.check(f"estilista[{nombre}]", "ok", f"calendar_id={cal[:30]}…")
+        else:
+            r.check(f"estilista[{nombre}]", "fail",
+                    f"id={eid} sin calendar_id — quedará invisible para la agenda")
+    print(f"  → {activas} estilista(s) activa(s) revisadas.")
+
+
 def check_openai(cfg: dict, r: Resultado) -> None:
     print("\n[4] OpenAI")
     key = cfg.get("openai", {}).get("api_key", "")
@@ -376,6 +423,7 @@ def main() -> int:
     check_presencia(cfg, r)
     token = check_google_sheets(cfg, r)
     check_configuracion(cfg, token, r)
+    check_estilistas_calendar(cfg, token, r)
     check_openai(cfg, r)
     check_waba(cfg, r)
     check_ideogram(cfg, r)

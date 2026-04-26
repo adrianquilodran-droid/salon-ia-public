@@ -86,6 +86,7 @@ Filas mínimas a poblar en el piloto:
 | `rut_titular` | string | RUT con guión (`12345678-9`) |
 | `nombre_titular` | string | Nombre completo del titular de la cuenta |
 | `activo` | bool | `true`/`false` — para pausar sin borrar |
+| `calendar_id` | string | **Obligatorio.** ID del Google Calendar de la estilista, formato `xxxxx@group.calendar.google.com`. Obtener desde Configuración del calendario → Integrar calendario → ID del calendario. **Sin esta columna llena, la estilista queda invisible para el sistema de agenda** (consultar_disponibilidad y reservar_cita la filtran fuera). El SA debe tener permiso de escritura sobre el calendario. |
 
 **Datos bancarios por estilista:** cada estilista cobra directo en su cuenta, no existe cuenta "del salón". Carla (dueña) usa su cuenta personal como estilista más. El bot **debe forzar la elección de estilista antes de mostrar datos de pago** — nunca hay un fallback a "cuenta genérica del salón".
 
