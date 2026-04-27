@@ -18,6 +18,11 @@ from datetime import date, timedelta
 import pytest
 
 
+def _qa_est_has_cal():
+    from conftest import qa_estilista_has_calendar
+    return qa_estilista_has_calendar()
+
+
 def _phone_est() -> str:
     p = os.environ.get("QA_ESTILISTA_PHONE", "")
     if p and p != "PENDING":
@@ -81,8 +86,9 @@ def test_estilista_bloquear_two_step_lista(seed_qa, waba):
     assert r.status_code == 200, r.text
 
 
-@pytest.mark.xfail(
-    reason="single-stylist: qa_est_001 sin calendar_id real, handler rechaza graceful pero no crea bloqueo. Cobertura real requiere estilista secundaria con Calendar."
+@pytest.mark.skipif(
+    not _qa_est_has_cal(),
+    reason="qa_est_001 sin calendar_id — ver docs/issues/setup-calendar-qa.md",
 )
 def test_estilista_bloquear_sin_solapamiento_crea(seed_qa, waba, sheets):
     f = _next_weekday_iso(min_days=15)
@@ -109,8 +115,9 @@ def test_estilista_bloquear_sin_solapamiento_crea(seed_qa, waba, sheets):
     assert bloq is not None
 
 
-@pytest.mark.xfail(
-    reason="single-stylist: qa_est_001 sin calendar_id real. Mismo motivo que test anterior."
+@pytest.mark.skipif(
+    not _qa_est_has_cal(),
+    reason="qa_est_001 sin calendar_id — ver docs/issues/setup-calendar-qa.md",
 )
 def test_estilista_bloquear_persiste_motivo(seed_qa, waba, sheets):
     f = _next_weekday_iso(min_days=16)
@@ -190,15 +197,17 @@ def test_estilista_marcar_completada_no_autorizada(seed_qa, waba, sheets):
     )
 
 
-@pytest.mark.xfail(
-    reason="single-stylist: qa_est_001 no puede ser estilista_id de ninguna cita real (sin calendar). Caso 'propia_ok' requiere estilista secundaria operativa."
+@pytest.mark.skipif(
+    not _qa_est_has_cal(),
+    reason="qa_est_001 sin calendar_id — ver docs/issues/setup-calendar-qa.md",
 )
 def test_estilista_marcar_completada_propia_ok(seed_qa, waba, sheets):
-    raise AssertionError("no testeable single-stylist")
+    pytest.skip("qa_est_001 sin calendar — ver docs/issues/setup-calendar-qa.md")
 
 
-@pytest.mark.xfail(
-    reason="Mismo motivo que propia_ok: requiere cita asignada a qa_est_001 (sin calendar)."
+@pytest.mark.skipif(
+    not _qa_est_has_cal(),
+    reason="qa_est_001 sin calendar_id — ver docs/issues/setup-calendar-qa.md",
 )
 def test_estilista_marcar_completada_ya_completada_rechaza(seed_qa, waba, sheets):
-    raise AssertionError("no testeable single-stylist")
+    pytest.skip("qa_est_001 sin calendar — ver docs/issues/setup-calendar-qa.md")

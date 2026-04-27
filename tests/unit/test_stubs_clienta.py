@@ -172,11 +172,17 @@ def test_clienta_cancelar_propia_borra_evento(seed_qa, waba, sheets):
     assert r.status_code == 200, r.text
 
 
-@pytest.mark.xfail(
-    reason="Handler reservar_cita rechaza 2da cita en otra fecha. Caso 'múltiples futuras' no alcanzable single-stylist."
+def _is_single_stylist():
+    from conftest import is_single_stylist_mode
+    return is_single_stylist_mode()
+
+
+@pytest.mark.skipif(
+    _is_single_stylist(),
+    reason="single-stylist mode: handler rechaza 2da cita en otra fecha; caso 'múltiples futuras' requiere ≥2 estilistas activas con calendar.",
 )
 def test_clienta_cancelar_multiples_futuras_pide_aclaracion(seed_qa, waba, sheets):
-    raise AssertionError("no alcanzable hoy")
+    pytest.skip("Caso no alcanzable single-stylist; activable cuando hay ≥2 estilistas operativas")
 
 
 def test_clienta_cancelar_sin_citas_graceful(seed_qa, waba):
