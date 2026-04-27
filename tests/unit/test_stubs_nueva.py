@@ -82,8 +82,9 @@ def test_nueva_reservar_cita_auto_promueve_a_clienta(seed_qa, waba, sheets):
         )
 
 
-@pytest.mark.xfail(
-    reason="Bypass qa_force salta la lógica INSCRIPCIONES (vive en Agente, no en handler). No alcanzable sin LLM real."
+@pytest.mark.skipif(
+    os.getenv("QA_BYPASS_MODE", "true").lower() == "true",
+    reason="bypass qa_force salta lógica del Agente NO_REGISTRADA (INSCRIPCIONES); cubierto en Capa 2/3 con LLM real (QA_BYPASS_MODE=false).",
 )
 def test_nueva_reservar_idempotencia_inscripciones(seed_qa, waba, sheets):
     tel = _phone_nueva(3)
@@ -127,8 +128,9 @@ def test_nueva_reservar_cita_side_effect_clientas(seed_qa, waba, sheets):
 # Primer mensaje — INSCRIPCIONES idempotente
 # =====================================================================
 
-@pytest.mark.xfail(
-    reason="Bypass qa_force evita la lógica INSCRIPCIONES del Agente NO_REGISTRADA. Tests con LLM real cubrirán esto en Capa 2/3."
+@pytest.mark.skipif(
+    os.getenv("QA_BYPASS_MODE", "true").lower() == "true",
+    reason="bypass qa_force evita la lógica INSCRIPCIONES del Agente NO_REGISTRADA; cubierto en Capa 2/3 con LLM real (QA_BYPASS_MODE=false).",
 )
 def test_nueva_primer_mensaje_side_effect_inscripciones(seed_qa, waba, sheets):
     tel = _phone_nueva(5)
