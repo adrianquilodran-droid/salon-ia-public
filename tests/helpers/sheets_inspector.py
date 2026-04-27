@@ -69,6 +69,71 @@ def find_rows(
     return [r for r in read_sheet(sheet_name, range_suffix) if predicate(r)]
 
 
+def read_sheet_raw(sheet_name: str, col_count: int = 26) -> List[List[str]]:
+    """Devuelve filas como listas de strings (sin mapeo a dict).
+
+    A diferencia de ``read_sheet``, no usa la fila 1 como header — devuelve
+    el grid crudo. Útil cuando handlers escriben columnas más allá del
+    header existente (ej. col T `bundle_id`, col U `motivo_bloqueo`) y
+    queremos validar lectura raw por índice.
+
+    El rango se calcula como A2:<col_letra><col_count*1000> para que
+    devuelva todas las filas de datos (sin headers) hasta col_count.
+    """
+    if col_count < 1 or col_count > 26 * 26:
+        raise ValueError("col_count fuera de rango")
+    # Calcular letra de columna (A..Z, AA..ZZ).
+    if col_count <= 26:
+        last_col = chr(ord("A") + col_count - 1)
+    else:
+        first = chr(ord("A") + (col_count - 1) // 26 - 1)
+        second = chr(ord("A") + (col_count - 1) % 26)
+        last_col = f"{first}{second}"
+    range_suffix = f"!A2:{last_col}"
+    tok = _jwt.get_access_token()
+    r = _retry_get(
+        _api(f"values/{sheet_name}{range_suffix}"),
+        headers={"Authorization": f"Bearer {tok}"},
+        timeout=30,
+    )
+    r.raise_for_status()
+    rows = r.json().get("values") or []
+    # Padding a col_count para que predicates puedan indexar sin IndexError.
+    out = []
+    for row in rows:
+        if len(row) < col_count:
+            row = list(row) + [""] * (col_count - len(row))
+        out.append(row)
+    return out
+
+
+def find_row_raw(
+    sheet_name: str,
+    predicate: Callable[[List[str]], bool],
+    col_count: int = 26,
+) -> Optional[List[str]]:
+    """Busca la primera fila (lista de strings) que cumpla predicate.
+
+    El predicate recibe la fila completa como lista, padded a ``col_count``,
+    permitiendo chequear cualquier columna por índice (T=19, U=20, etc.).
+
+    Devuelve la fila como lista o None si no encuentra.
+    """
+    for row in read_sheet_raw(sheet_name, col_count):
+        if predicate(row):
+            return row
+    return None
+
+
+def find_rows_raw(
+    sheet_name: str,
+    predicate: Callable[[List[str]], bool],
+    col_count: int = 26,
+) -> List[List[str]]:
+    """Variante de find_row_raw que devuelve todas las matches."""
+    return [r for r in read_sheet_raw(sheet_name, col_count) if predicate(r)]
+
+
 def count_rows(
     sheet_name: str,
     predicate: Optional[Callable[[dict], bool]] = None,
