@@ -826,6 +826,18 @@
         2120,
         2300
       ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// QA Trace — escribe /tmp/state/qa_trace/<wa_message_id>.json cuando QA_MODE=true.\n// Captura: exec_id, accion, args, respuesta_texto. Permite a la suite QA validar\n// la respuesta del bot sin parsear el envío WABA.\nconst j = $input.first().json;\nif (process.env.QA_MODE === 'true') {\n  try {\n    const fs = require('fs');\n    const path = require('path');\n    const dir = '/tmp/state/qa_trace';\n    fs.mkdirSync(dir, { recursive: true });\n    const wmid = j.wa_message_id || j.qa_wamid || ('unknown_' + Date.now());\n    const trace = {\n      ts: new Date().toISOString(),\n      exec_id: ($execution && $execution.id) || null,\n      wa_message_id: wmid,\n      phone: j.de || '',\n      rol: j.rol || '',\n      accion: j.accion || '',\n      args: j.args || {},\n      respuesta_texto: j.respuesta_texto || '',\n    };\n    fs.writeFileSync(path.join(dir, wmid + '.json'), JSON.stringify(trace));\n  } catch (e) { /* fail silent — nunca bloquear la respuesta al usuario */ }\n}\nreturn [{ json: j }];\n"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        2580,
+        500
+      ],
+      "name": "QA Trace"
     }
   ],
   "connections": {
@@ -1199,7 +1211,7 @@
       "main": [
         [
           {
-            "node": "Enviar WA",
+            "node": "QA Trace",
             "type": "main",
             "index": 0
           }
@@ -1233,6 +1245,17 @@
         [
           {
             "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "QA Trace": {
+      "main": [
+        [
+          {
+            "node": "Enviar WA",
             "type": "main",
             "index": 0
           }
