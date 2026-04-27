@@ -77,6 +77,128 @@ def seed_qa(reset_qa_env):
     yield
 
 
+# === Sprint 2 — cost tracking ===
+#
+# Hookea llamadas OpenAI para reportar costo estimado al final de la
+# session. Estrategia: monkeypatch ``requests.post`` cuando target =
+# api.openai.com, contar tokens del response (usage.prompt_tokens /
+# completion_tokens) y agregar al stats.
+#
+# Solo se activa para tests marcados con `llm`. Pricing de referencia
+# (USD por 1M tokens, abril 2026):
+#
+#     gpt-4.1:        input  $2.50  / output $10.00
+#     gpt-4.1-mini:   input  $0.40  / output $1.60
+#     gpt-4o-mini:    input  $0.15  / output $0.60   (judge)
+#
+# Los precios viven en env QA_PRICING_<MODEL> (regla #1: cero hardcode);
+# los defaults son fallback razonable.
+
+_LLM_STATS = {
+    "calls": 0,
+    "cached": 0,
+    "input_tokens": 0,
+    "output_tokens": 0,
+    "cost_usd": 0.0,
+    "by_model": {},
+}
+
+
+def _price_for_model(model: str) -> tuple[float, float]:
+    defaults = {
+        "gpt-4.1": (2.50, 10.00),
+        "gpt-4.1-mini": (0.40, 1.60),
+        "gpt-4o-mini": (0.15, 0.60),
+        "gpt-4o": (5.00, 20.00),
+    }
+    key = "QA_PRICING_" + model.upper().replace("-", "_").replace(".", "_")
+    ov = os.environ.get(key)
+    if ov:
+        try:
+            a, b = ov.split(",")
+            return float(a), float(b)
+        except ValueError:
+            pass
+    return defaults.get(model, (0.0, 0.0))
+
+
+def _record_llm_call(model: str, usage: dict, cached: bool) -> None:
+    _LLM_STATS["calls"] += 1
+    if cached:
+        _LLM_STATS["cached"] += 1
+        return
+    in_t = int(usage.get("prompt_tokens", 0) or 0)
+    out_t = int(usage.get("completion_tokens", 0) or 0)
+    _LLM_STATS["input_tokens"] += in_t
+    _LLM_STATS["output_tokens"] += out_t
+    pin, pout = _price_for_model(model)
+    cost = (in_t * pin + out_t * pout) / 1_000_000
+    _LLM_STATS["cost_usd"] += cost
+    by = _LLM_STATS["by_model"].setdefault(
+        model, {"calls": 0, "input": 0, "output": 0, "cost": 0.0}
+    )
+    by["calls"] += 1
+    by["input"] += in_t
+    by["output"] += out_t
+    by["cost"] += cost
+
+
+@pytest.fixture(autouse=True)
+def _llm_cost_hook(request, monkeypatch):
+    """Monkeypatch transparente para contar llamadas OpenAI en tests `llm`.
+
+    No-op fuera de tests con marker ``llm`` para no impactar Capa 1.
+    """
+    if "llm" not in request.keywords:
+        yield
+        return
+
+    import requests as _req
+
+    original_post = _req.post
+
+    def wrapped_post(url, *args, **kwargs):
+        resp = original_post(url, *args, **kwargs)
+        try:
+            if "api.openai.com" in str(url):
+                data = resp.json()
+                usage = data.get("usage") or {}
+                model = (
+                    data.get("model")
+                    or (kwargs.get("json") or {}).get("model", "")
+                    or ""
+                )
+                _record_llm_call(model, usage, cached=False)
+        except Exception:  # noqa: BLE001
+            pass
+        return resp
+
+    monkeypatch.setattr(_req, "post", wrapped_post)
+    yield
+
+
+def pytest_terminal_summary(terminalreporter, exitstatus, config):
+    """Imprime stats de costo LLM al final de la session."""
+    if _LLM_STATS["calls"] == 0:
+        return
+    tr = terminalreporter
+    tr.write_sep("=", "QA — Cost tracking LLM")
+    tr.write_line(
+        f"Total OpenAI calls: {_LLM_STATS['calls']}  |  "
+        f"Cached: {_LLM_STATS['cached']}  |  "
+        f"Cost estimado: ${_LLM_STATS['cost_usd']:.4f}"
+    )
+    tr.write_line(
+        f"Tokens: input={_LLM_STATS['input_tokens']:,}  "
+        f"output={_LLM_STATS['output_tokens']:,}"
+    )
+    for model, st in sorted(_LLM_STATS["by_model"].items()):
+        tr.write_line(
+            f"  {model}: {st['calls']} calls, "
+            f"in={st['input']:,} out={st['output']:,} → ${st['cost']:.4f}"
+        )
+
+
 @pytest.fixture(scope="session")
 def waba():
     """Helper para POST al webhook WF02."""
