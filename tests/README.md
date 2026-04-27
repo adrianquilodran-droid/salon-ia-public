@@ -105,6 +105,29 @@ Cualquier test marcado `@pytest.mark.llm` tiene un hook autouse que cuenta llama
 
 Los stubs tienen nombres descriptivos. Para implementar uno: borrar el `@SKIP`, llenar el body siguiendo el patrón de los smoke tests.
 
+## Convención XFAIL vs SKIP
+
+> **XFAIL se usa SOLO para bugs conocidos que vamos a arreglar en una versión futura concreta. Cada XFAIL debe tener un comentario con el issue/ticket asociado.**
+>
+> **SKIP con `pytest.mark.skipif(condicion)` se usa para tests que no aplican en la configuración actual pero se activarán automáticamente cuando la condición cambie.**
+>
+> **Nunca dejar XFAIL "huérfanos" sin justificación trazable.**
+
+Reglas operativas:
+
+- `@pytest.mark.xfail(reason="…", strict=False)` — exclusivo para **bugs conocidos**. La razón debe nombrar el issue/ticket (`docs/issues/<slug>.md` o link a GH issue) y la versión donde se va a arreglar. Ejemplo aceptable: `xfail(reason="bug WF02 #42: hora_fin antes de hora_inicio se persiste; fix planeado v1.6")`.
+- `@pytest.mark.skipif(<expr>, reason="…")` — preferido para **incompatibilidades de configuración**. La condición debe ser verificable (env var, contenido de seed CSV, capacidad del runtime). El test se activa automáticamente cuando la condición invierte. Ejemplo: `skipif(is_single_stylist_mode(), reason="requiere ≥2 estilistas activas con calendar")`.
+- `@pytest.mark.skip(reason="…")` simple (incondicional) — **evitar**. Si no hay condición clara para activarlo, probablemente sea un bug y debe ser xfail con ticket, o un test mal pensado que conviene borrar.
+
+Variables de control de skipif vigentes:
+
+| Variable | Default | Activa qué |
+|---|---|---|
+| `QA_BYPASS_MODE` | `true` | Cuando `false` (Capa 2/3 con LLM real), activa tests que validan lógica del Agente (no del handler), ej. INSCRIPCIONES idempotente. |
+| `QA_INSTRUMENTATION_DEEP` | `false` | Cuando `true`, activa tests que requieren mocking profundo de Calendar API (timeout, calendar_id vacío, etc). |
+| Seed CSV `qa_est_001.calendar_id` | vacío | Cuando se llena (ver `docs/issues/setup-calendar-qa.md`), `qa_estilista_has_calendar()` devuelve `true` y se activan los tests de bloqueo/cierre por estilista. |
+| Seed CSV `seed_estilistas.csv` activas | 1 (single-stylist) | Cuando hay ≥2 activas, `is_single_stylist_mode()` devuelve `false` y se activan tests de "ranking", "múltiples futuras", "cita ajena". |
+
 ## Caveats conocidos
 
 - **Tests escriben a Sheets reales.** El SID actual (`GOOGLE_SPREADSHEET_ID_QA`) apunta a la planilla productiva — el aislamiento se logra con prefijo `qa_*` en todos los IDs y `reset_env` antes de cada test. Si se decide separar, mover a una planilla dedicada.
