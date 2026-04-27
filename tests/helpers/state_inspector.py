@@ -75,6 +75,42 @@ def read_metricas_hoy() -> dict[str, Any]:
         return {"_raw": raw}
 
 
+def read_qa_trace(wa_message_id: str) -> dict[str, Any]:
+    """Lee /tmp/state/qa_trace/<wa_message_id>.json.
+
+    Sprint 2: el WF02 (a futuro) escribirá un trace con la accion
+    elegida por el LLM, los args, exec_id y la respuesta saliente
+    del bot. El runner conversacional lo poll-ea para validar.
+
+    Mientras la instrumentación no exista en el WF02, esta función
+    devuelve {} y los tests reportan los checks como NO verificables.
+    """
+    safe = re.sub(r"[^a-zA-Z0-9_\-]", "_", wa_message_id)
+    raw = _docker_exec(f"cat /tmp/state/qa_trace/{safe}.json 2>/dev/null")
+    if not raw.strip():
+        return {}
+    try:
+        return json.loads(raw)
+    except json.JSONDecodeError:
+        return {"_raw": raw}
+
+
+def get_last_outbound_text(phone: str) -> Optional[str]:
+    """Devuelve el último mensaje saliente al teléfono dado.
+
+    Lee /tmp/state/qa_outbound/<telefono>.log (escrito por un Code node
+    QA-only que intercepta el envío WABA). Sprint 2: pendiente que el
+    WF02 / WF15 instrumente este log. Mientras tanto retorna None y
+    los tests deben tolerarlo o usar trace.bot_response del runner.
+    """
+    p = _norm_phone(phone)
+    raw = _docker_exec(
+        f"tail -n 1 /tmp/state/qa_outbound/{p}.log 2>/dev/null"
+    )
+    raw = raw.strip()
+    return raw or None
+
+
 def clear_state(phone: Optional[str] = None) -> None:
     if phone:
         p = _norm_phone(phone)
