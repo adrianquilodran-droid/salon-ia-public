@@ -1,0 +1,7 @@
+id,nombre,estilista_id,duracion_min,precio,frecuencia_sugerida_dias,categoria,activo
+qa_svc_corte_m,Corte mujer,qa_est_001,60,25000,45,pelo,true
+qa_svc_corte_h,Corte hombre,qa_est_001,30,15000,30,pelo,true
+qa_svc_tintura,Tintura,qa_est_001,120,60000,30,pelo,true
+qa_svc_mechas,Mechas,qa_est_001,180,80000,60,pelo,true
+qa_svc_peinado,Peinado,qa_est_001,60,30000,30,pelo,true
+qa_svc_manicure,Manicure completo,qa_est_002,60,18000,30,uñas,true

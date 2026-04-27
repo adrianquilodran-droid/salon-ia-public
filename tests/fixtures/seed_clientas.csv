@@ -1,0 +1,6 @@
+id,nombre,telefono,email,fecha_registro,ultima_visita,ultima_estilista_id,preferencias,notas,tags,vuelve_pronto_ultimo_envio
+qa_cli_001,Laura QA,56900000101,laura.qa@example.test,2026-01-01,,qa_est_001,,qa-fixture,qa,
+qa_cli_002,Maria QA,56900000102,maria.qa@example.test,2026-01-01,,qa_est_001,,qa-fixture,qa,
+qa_cli_003,Patricia QA,56900000103,patricia.qa@example.test,2026-01-01,,qa_est_002,,qa-fixture,qa,
+qa_cli_004,Sofia QA,56900000104,sofia.qa@example.test,2026-01-01,,qa_est_002,,qa-fixture,qa,
+qa_cli_005,Camila QA,56900000105,camila.qa@example.test,2026-01-01,,qa_est_001,,qa-fixture,qa,
