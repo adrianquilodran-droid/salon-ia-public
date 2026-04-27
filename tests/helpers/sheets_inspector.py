@@ -1,0 +1,122 @@
+"""Lector / escritor mínimo de Sheets para tests."""
+from __future__ import annotations
+
+import os
+from typing import Callable, List, Optional
+
+import requests
+
+from . import _jwt
+
+
+def _sid() -> str:
+    sid = os.environ.get("GOOGLE_SPREADSHEET_ID_QA")
+    if not sid:
+        raise RuntimeError("GOOGLE_SPREADSHEET_ID_QA no configurado")
+    return sid
+
+
+def _api(path: str) -> str:
+    return f"https://sheets.googleapis.com/v4/spreadsheets/{_sid()}/{path}"
+
+
+def read_sheet(sheet_name: str, range_suffix: str = "!A1:ZZ") -> List[dict]:
+    """Devuelve lista de dicts usando fila 1 como headers."""
+    tok = _jwt.get_access_token()
+    r = requests.get(
+        _api(f"values/{sheet_name}{range_suffix}"),
+        headers={"Authorization": f"Bearer {tok}"},
+        timeout=30,
+    )
+    r.raise_for_status()
+    rows = r.json().get("values") or []
+    if not rows:
+        return []
+    headers = rows[0]
+    out = []
+    for row in rows[1:]:
+        d = {h: (row[i] if i < len(row) else "") for i, h in enumerate(headers)}
+        out.append(d)
+    return out
+
+
+def find_row(
+    sheet_name: str, predicate: Callable[[dict], bool], range_suffix: str = "!A1:ZZ"
+) -> Optional[dict]:
+    for row in read_sheet(sheet_name, range_suffix):
+        if predicate(row):
+            return row
+    return None
+
+
+def find_rows(
+    sheet_name: str, predicate: Callable[[dict], bool], range_suffix: str = "!A1:ZZ"
+) -> List[dict]:
+    return [r for r in read_sheet(sheet_name, range_suffix) if predicate(r)]
+
+
+def count_rows(
+    sheet_name: str,
+    predicate: Optional[Callable[[dict], bool]] = None,
+    range_suffix: str = "!A1:ZZ",
+) -> int:
+    rows = read_sheet(sheet_name, range_suffix)
+    if predicate is None:
+        return len(rows)
+    return sum(1 for r in rows if predicate(r))
+
+
+def append_rows(sheet_name: str, values: List[List[str]]) -> dict:
+    tok = _jwt.get_access_token()
+    r = requests.post(
+        _api(f"values/{sheet_name}!A1:append"),
+        params={"valueInputOption": "USER_ENTERED", "insertDataOption": "INSERT_ROWS"},
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Content-Type": "application/json",
+        },
+        json={"values": values},
+        timeout=30,
+    )
+    r.raise_for_status()
+    return r.json()
+
+
+def clear_rows_matching(
+    sheet_name: str, predicate: Callable[[dict], bool], id_col: str = "id"
+) -> int:
+    """Elimina filas (en realidad las "blanquea" via batchUpdate clear) que
+    matchean predicate. Devuelve cuántas filas se afectaron.
+
+    Estrategia: leer todo, identificar índices de filas (offset +2 por
+    headers), llamar values:batchClear con los rangos por fila.
+    """
+    tok = _jwt.get_access_token()
+    r = requests.get(
+        _api(f"values/{sheet_name}!A1:ZZ"),
+        headers={"Authorization": f"Bearer {tok}"},
+        timeout=30,
+    )
+    r.raise_for_status()
+    rows = r.json().get("values") or []
+    if len(rows) < 2:
+        return 0
+    headers = rows[0]
+    ranges = []
+    for i, row in enumerate(rows[1:], start=2):
+        d = {h: (row[j] if j < len(row) else "") for j, h in enumerate(headers)}
+        if predicate(d):
+            ranges.append(f"{sheet_name}!A{i}:ZZ{i}")
+    if not ranges:
+        return 0
+    rr = requests.post(
+        _api("values:batchClear"),
+        headers={
+            "Authorization": f"Bearer {tok}",
+            "Content-Type": "application/json",
+        },
+        json={"ranges": ranges},
+        timeout=30,
+    )
+    rr.raise_for_status()
+    return len(ranges)
