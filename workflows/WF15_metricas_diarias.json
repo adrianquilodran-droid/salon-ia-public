@@ -3,28 +3,51 @@
   "nodes": [
     {
       "parameters": {
-        "rule": { "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 23, "triggerAtMinute": 50 }] }
+        "rule": {
+          "interval": [
+            {
+              "field": "days",
+              "daysInterval": 1,
+              "triggerAtHour": 23,
+              "triggerAtMinute": 50
+            }
+          ]
+        }
       },
       "id": "sched",
       "name": "Schedule diario 23:50",
       "type": "n8n-nodes-base.scheduleTrigger",
       "typeVersion": 1.2,
-      "position": [200, 300]
+      "position": [
+        200,
+        300
+      ]
     },
     {
       "parameters": {
-        "jsCode": "// Métricas diarias — append a METRICAS_USO con agregados del día.\n// Métricas de sistema (tokens_openai, llamadas_ideogram, posts_ig) quedan\n// en 0 hasta que se instrumenten los agentes con contadores en Sheets. TODO.\nconst _crypto = require('crypto');\nconst tz = 'America/Santiago';\n\nfunction toB64U(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = toB64U(JSON.stringify({ iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + toB64U(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\nfunction rowsToObjects(rows) { if (!rows || rows.length < 2) return []; const hdr = rows[0]; return rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => o[h] = r[i] || ''); return o; }); }\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\nconst hoy = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));\nhoy.setHours(0, 0, 0, 0);\nconst hoyISO = hoy.toISOString().slice(0, 10);\n\nconst batch = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values:batchGet?ranges=AGENDA!A1:S&ranges=PAGOS!A1:K&ranges=GASTOS!A1:I',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\nconst [aR, pR, gR] = batch.valueRanges || [];\nconst citas = rowsToObjects((aR && aR.values) || []);\nconst pagos = rowsToObjects((pR && pR.values) || []);\nconst gastos = rowsToObjects((gR && gR.values) || []);\n\nfunction startsWithHoy(dt) { return String(dt || '').slice(0, 10) === hoyISO; }\n\nconst reservas_creadas = citas.filter(c => startsWithHoy(c.reservado_en)).length;\nconst reservas_canceladas = citas.filter(c => String(c.estado).toLowerCase() === 'cancelada' && startsWithHoy(c.reservado_en)).length;\nconst citas_completadas = citas.filter(c => c.fecha === hoyISO && String(c.estado).toLowerCase() === 'completada').length;\nconst ingresos_dia = pagos.filter(p => p.fecha === hoyISO).reduce((a, p) => a + (parseInt(p.monto || '0', 10) || 0), 0);\nconst gastos_dia = gastos.filter(g => g.fecha === hoyISO).reduce((a, g) => a + (parseInt(g.monto || '0', 10) || 0), 0);\n\n// Schema METRICAS_USO: fecha, ejecuciones_n8n, mensajes_wa_entrantes,\n// mensajes_wa_salientes, reservas_creadas, reservas_canceladas,\n// citas_completadas, ingresos_dia, gastos_dia, tokens_openai,\n// llamadas_ideogram, posts_instagram, costo_estimado_usd\nconst fila = [\n  hoyISO, '0', '0', '0',\n  String(reservas_creadas), String(reservas_canceladas), String(citas_completadas),\n  String(ingresos_dia), String(gastos_dia),\n  '0', '0', '0', '0',\n];\n\nawait this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/METRICAS_USO!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',\n  headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ values: [fila] }),\n});\n\nreturn [{ json: { fecha: hoyISO, reservas_creadas, reservas_canceladas, citas_completadas, ingresos_dia, gastos_dia } }];\n"
+        "jsCode": "// Métricas diarias — append a METRICAS_USO con agregados del día.\n// Métricas de sistema (tokens_openai, llamadas_ideogram, posts_ig) quedan\n// en 0 hasta que se instrumenten los agentes con contadores en Sheets. TODO.\nconst _crypto = require('crypto');\nconst tz = 'America/Santiago';\n\nfunction toB64U(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = toB64U(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = toB64U(JSON.stringify({ iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL, scope: 'https://www.googleapis.com/auth/spreadsheets', aud: 'https://oauth2.googleapis.com/token', iat: now, exp: now + 3600 }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + toB64U(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\nfunction rowsToObjects(rows) { if (!rows || rows.length < 2) return []; const hdr = rows[0]; return rows.slice(1).map(r => { const o = {}; hdr.forEach((h, i) => o[h] = r[i] || ''); return o; }); }\n\nconst token = await getToken.call(this);\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\nconst hoy = new Date(new Date().toLocaleString('en-US', { timeZone: tz }));\nhoy.setHours(0, 0, 0, 0);\nconst hoyISO = hoy.toISOString().slice(0, 10);\n\nconst batch = await this.helpers.httpRequest({\n  method: 'GET',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values:batchGet?ranges=AGENDA!A1:S&ranges=PAGOS!A1:K&ranges=GASTOS!A1:I',\n  headers: { Authorization: 'Bearer ' + token },\n  json: true,\n});\nconst [aR, pR, gR] = batch.valueRanges || [];\nconst citas = rowsToObjects((aR && aR.values) || []);\nconst pagos = rowsToObjects((pR && pR.values) || []);\nconst gastos = rowsToObjects((gR && gR.values) || []);\n\nfunction startsWithHoy(dt) { return String(dt || '').slice(0, 10) === hoyISO; }\n\nconst reservas_creadas = citas.filter(c => startsWithHoy(c.reservado_en)).length;\nconst reservas_canceladas = citas.filter(c => String(c.estado).toLowerCase() === 'cancelada' && startsWithHoy(c.reservado_en)).length;\nconst citas_completadas = citas.filter(c => c.fecha === hoyISO && String(c.estado).toLowerCase() === 'completada').length;\nconst ingresos_dia = pagos.filter(p => p.fecha === hoyISO).reduce((a, p) => a + (parseInt(p.monto || '0', 10) || 0), 0);\nconst gastos_dia = gastos.filter(g => g.fecha === hoyISO).reduce((a, g) => a + (parseInt(g.monto || '0', 10) || 0), 0);\n\n// === Lote 3 fix 3.2: leer contadores diarios ===\nconst _fs = require('fs');\nconst _metricasFile = '/tmp/state/metricas_' + hoyISO + '.json';\nlet _waCnt = { wa_in: 0, wa_out: 0, tokens: 0 };\ntry { _waCnt = JSON.parse(_fs.readFileSync(_metricasFile, 'utf8')); } catch (e) {}\n// Best-effort: si no se pudo leer, queda en 0.\n\n// Schema METRICAS_USO: fecha, ejecuciones_n8n, mensajes_wa_entrantes,\n// mensajes_wa_salientes, reservas_creadas, reservas_canceladas,\n// citas_completadas, ingresos_dia, gastos_dia, tokens_openai,\n// llamadas_ideogram, posts_instagram, costo_estimado_usd\nconst fila = [\n  hoyISO,\n  '0', // ejecuciones_n8n — TODO instrumentar\n  String(_waCnt.wa_in || 0),\n  String(_waCnt.wa_out || 0),\n  String(reservas_creadas), String(reservas_canceladas), String(citas_completadas),\n  String(ingresos_dia), String(gastos_dia),\n  String(_waCnt.tokens || 0), // tokens_openai — instrumentado parcial (TODO en agentes)\n  '0', '0', '0',\n];\n\nawait this.helpers.httpRequest({\n  method: 'POST',\n  url: 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/METRICAS_USO!A1:append?valueInputOption=USER_ENTERED&insertDataOption=INSERT_ROWS',\n  headers: { Authorization: 'Bearer ' + token, 'Content-Type': 'application/json' },\n  body: JSON.stringify({ values: [fila] }),\n});\n\nreturn [{ json: { fecha: hoyISO, reservas_creadas, reservas_canceladas, citas_completadas, ingresos_dia, gastos_dia } }];\n"
       },
       "id": "procesar",
       "name": "Calcular y escribir métricas",
       "type": "n8n-nodes-base.code",
       "typeVersion": 2,
-      "position": [440, 300]
+      "position": [
+        440,
+        300
+      ]
     }
   ],
   "connections": {
     "Schedule diario 23:50": {
-      "main": [[{ "node": "Calcular y escribir métricas", "type": "main", "index": 0 }]]
+      "main": [
+        [
+          {
+            "node": "Calcular y escribir métricas",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
     }
   },
   "settings": {
