@@ -1,0 +1,41 @@
+{
+  "name": "WF16 — Limpieza /tmp/state diaria",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": { "interval": [{ "field": "days", "daysInterval": 1, "triggerAtHour": 3, "triggerAtMinute": 0 }] }
+      },
+      "id": "sched-3am",
+      "name": "Cron 3am Chile",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [200, 300]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Limpieza /tmp/state: borra archivos cuyo mtime sea > 7 dias.\n// Recorre tambien subcarpetas (historial/, drafts/, metricas_archive/).\nconst fs = require('fs');\nconst path = require('path');\nconst dir = '/tmp/state';\nconst ahora = Date.now();\nconst SIETE_DIAS = 7 * 24 * 60 * 60 * 1000;\nlet borrados = 0, leidos = 0, errores = 0;\n\nfunction limpiar(d) {\n  let archivos;\n  try { archivos = fs.readdirSync(d); } catch (e) { return; }\n  for (const f of archivos) {\n    const full = path.join(d, f);\n    try {\n      const st = fs.statSync(full);\n      if (st.isDirectory()) {\n        limpiar(full);\n      } else if (st.isFile()) {\n        leidos++;\n        if ((ahora - st.mtimeMs) > SIETE_DIAS) {\n          fs.unlinkSync(full);\n          borrados++;\n        }\n      }\n    } catch (e) { errores++; }\n  }\n}\n\nlimpiar(dir);\nconsole.log('[WF16] limpieza /tmp/state — leidos=' + leidos + ' borrados=' + borrados + ' errores=' + errores);\nreturn [{ json: { ok: true, leidos, borrados, errores, fecha: new Date().toISOString() } }];\n"
+      },
+      "id": "limpiar",
+      "name": "Limpiar archivos > 7 dias",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    }
+  ],
+  "connections": {
+    "Cron 3am Chile": {
+      "main": [[{ "node": "Limpiar archivos > 7 dias", "type": "main", "index": 0 }]]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1",
+    "saveExecutionProgress": true,
+    "saveDataSuccessExecution": "all",
+    "saveDataErrorExecution": "all"
+  },
+  "active": false,
+  "pinData": {},
+  "meta": {
+    "descripcion": "Cron diario 3am Chile que limpia /tmp/state recursivamente borrando archivos con mtime > 7 dias. Cubre historial/, drafts/, metricas_archive/, legacy."
+  }
+}

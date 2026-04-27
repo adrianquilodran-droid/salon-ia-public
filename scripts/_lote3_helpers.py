@@ -151,8 +151,7 @@ def n8n_update_workflow(opener, wf_id, wf_obj):
 
 
 def n8n_set_active(opener, wf_id, active=True):
-    verbo = "activate" if active else "deactivate"
-    s, d = n8n_call(opener, "POST", f"/rest/workflows/{wf_id}/{verbo}")
+    s, d = n8n_call(opener, "PATCH", f"/rest/workflows/{wf_id}", {"active": bool(active)})
     return s, d
 
 
@@ -162,6 +161,8 @@ def n8n_create_workflow(opener, wf_obj):
         "nodes": wf_obj["nodes"],
         "connections": wf_obj["connections"],
         "settings": wf_obj.get("settings", {}),
+        "active": False,
+        "pinData": {},
     }
     s, d = n8n_call(opener, "POST", "/rest/workflows", payload)
     if s not in (200, 201):
