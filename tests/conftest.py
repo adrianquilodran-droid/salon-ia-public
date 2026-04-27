@@ -99,3 +99,50 @@ def state():
     from helpers import state_inspector
 
     return state_inspector
+
+
+# === Sprint 2 — fixtures Capa 2 ===
+
+@pytest.fixture(scope="function")
+def seed_qa_duena(seed_qa, qa_config):
+    """Garantiza que el teléfono de la dueña esté reconocido por WF02.
+
+    En el piloto la dueña real (Elizabeth) ya está en CONFIGURACION;
+    para QA usamos QA_DUENA_PHONE que el WF02 lee como rol DUENA. No
+    requiere seed extra — depende de que la env var esté configurada
+    en el container n8n (DUENAS=...).
+    """
+    if not qa_config["duena_phone"]:
+        pytest.skip("QA_DUENA_PHONE no configurado")
+    yield qa_config["duena_phone"]
+
+
+@pytest.fixture(scope="function")
+def seed_qa_estilista(seed_qa, qa_config):
+    """Devuelve el teléfono de estilista QA. Asume que está registrada
+    en hoja ESTILISTAS (via seed CSV) y reconocida por WF02 como rol
+    ESTILISTA."""
+    if not qa_config["estilista_phone"]:
+        pytest.skip("QA_ESTILISTA_PHONE no configurado")
+    yield qa_config["estilista_phone"]
+
+
+@pytest.fixture(scope="function")
+def seed_qa_clienta(seed_qa, qa_config):
+    """Clienta registrada en CLIENTAS (seed CSV)."""
+    if not qa_config["clienta_phone"]:
+        pytest.skip("QA_CLIENTA_PHONE no configurado")
+    yield qa_config["clienta_phone"]
+
+
+@pytest.fixture(scope="function")
+def seed_qa_nueva(reset_qa_env, qa_config, state):
+    """Teléfono NO registrado: garantiza que el state/historial esté
+    vacío para empezar limpio el flujo de bienvenida."""
+    if not qa_config["nueva_phone"]:
+        pytest.skip("QA_NUEVA_PHONE no configurado")
+    try:
+        state.clear_state(qa_config["nueva_phone"])
+    except Exception:  # noqa: BLE001
+        pass
+    yield qa_config["nueva_phone"]
