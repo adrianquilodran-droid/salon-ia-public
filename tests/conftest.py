@@ -21,6 +21,59 @@ ROOT = Path(__file__).resolve().parent
 PROJECT_ROOT = ROOT.parent
 
 
+# === Capacidades del entorno QA (cache module-level) ===
+
+_SINGLE_STYLIST_CACHE: bool | None = None
+_QA_EST_CALENDAR_CACHE: bool | None = None
+
+
+def is_single_stylist_mode() -> bool:
+    """True si el seed de ESTILISTAS sólo tiene 1 estilista activa.
+
+    Cuenta filas en ``fixtures/seed_estilistas.csv`` con ``activo`` == 'true'
+    (case-insensitive). Cachea por proceso. Tests que requieren ≥2
+    estilistas activas con calendar real deben ``skipif`` con esta función.
+    """
+    global _SINGLE_STYLIST_CACHE
+    if _SINGLE_STYLIST_CACHE is not None:
+        return _SINGLE_STYLIST_CACHE
+    import csv as _csv
+
+    csv_path = ROOT / "fixtures" / "seed_estilistas.csv"
+    activas = 0
+    if csv_path.exists():
+        with open(csv_path, newline="", encoding="utf-8") as fh:
+            for row in _csv.DictReader(fh):
+                if (row.get("activo", "") or "").strip().lower() == "true":
+                    activas += 1
+    _SINGLE_STYLIST_CACHE = activas <= 1
+    return _SINGLE_STYLIST_CACHE
+
+
+def qa_estilista_has_calendar() -> bool:
+    """True si la estilista QA secundaria (qa_est_001) tiene calendar_id.
+
+    Permite skipif para los 4 tests de bloqueo/cierre que requieren
+    Calendar real en una estilista no-piloto. Ver
+    ``docs/issues/setup-calendar-qa.md`` para el setup.
+    """
+    global _QA_EST_CALENDAR_CACHE
+    if _QA_EST_CALENDAR_CACHE is not None:
+        return _QA_EST_CALENDAR_CACHE
+    import csv as _csv
+
+    csv_path = ROOT / "fixtures" / "seed_estilistas.csv"
+    has_cal = False
+    if csv_path.exists():
+        with open(csv_path, newline="", encoding="utf-8") as fh:
+            for row in _csv.DictReader(fh):
+                if row.get("id", "") == "qa_est_001":
+                    has_cal = bool((row.get("calendar_id", "") or "").strip())
+                    break
+    _QA_EST_CALENDAR_CACHE = has_cal
+    return _QA_EST_CALENDAR_CACHE
+
+
 def _load_env() -> None:
     """Carga .env.qa si existe; cae a .env.qa.example sólo para nombres
     de variables (no se usan los valores placeholder)."""
@@ -67,6 +120,15 @@ def reset_qa_env(qa_config):
     from helpers import reset_env
 
     reset_env.clear_qa_rows()
+    # Limpieza Calendar: borra eventos QA en ventana hoy+1..hoy+45 para
+    # evitar colisiones de slot entre runs. Best-effort — si falla por
+    # permisos o credenciales, log warning y sigue.
+    try:
+        n = reset_env.reset_qa_calendar()
+        if n:
+            print(f"[reset_qa_env] Calendar: {n} eventos QA borrados")
+    except Exception as e:  # noqa: BLE001
+        print(f"[reset_qa_env] reset_qa_calendar warning: {e}")
     yield
     # No limpiamos al salir — facilita inspección manual de fallos.
 
