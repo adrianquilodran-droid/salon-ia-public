@@ -54,11 +54,14 @@ def qa_config() -> dict:
     return cfg
 
 
-@pytest.fixture(scope="function")
+@pytest.fixture(scope="session")
 def reset_qa_env(qa_config):
-    """Borra filas qa_* de hojas relevantes antes y (opcional) después
-    de cada test. Si las credenciales no están disponibles, hace skip
-    explícito en lugar de fallar silencioso."""
+    """Borra filas qa_* de hojas relevantes UNA VEZ por session.
+
+    Por-test reseteo es prohibitivo (Sheets quota 60 reads/min). Tests
+    individuales generan filas con descripciones/teléfonos únicos por
+    `time.time()`/`uuid` para evitar colisiones.
+    """
     if not qa_config["spreadsheet_id"]:
         pytest.skip("QA env no configurado (.env.qa ausente o incompleto)")
     from helpers import reset_env
@@ -68,9 +71,9 @@ def reset_qa_env(qa_config):
     # No limpiamos al salir — facilita inspección manual de fallos.
 
 
-@pytest.fixture(scope="function")
+@pytest.fixture(scope="session")
 def seed_qa(reset_qa_env):
-    """Garantiza que los CSVs base estén cargados antes del test."""
+    """Carga los CSVs base UNA VEZ por session (evita 429 en Sheets)."""
     from fixtures import seed
 
     seed.run()

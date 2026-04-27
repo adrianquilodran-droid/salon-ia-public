@@ -1,4 +1,4 @@
-id,nombre,telefono,rol,especialidades,comision_porcentaje,horario_apertura,horario_cierre,dias_laborales,banco,tipo_cuenta,numero_cuenta,rut_titular,nombre_titular,activo,calendar_id
-qa_est_dueña,QA Dueña,56900000099,dueña,corte;color,40,09:00,18:00,"lu,ma,mi,ju,vi,sa",Banco QA,vista,000000,11111111-1,QA Dueña,true,qa_cal_duena@group.calendar.google.com
-qa_est_001,QA Estilista 1,56900000001,peluquera,corte;tintura,40,09:00,18:00,"lu,ma,mi,ju,vi,sa",Banco QA,vista,000001,22222222-2,QA Estilista 1,true,qa_cal_e001@group.calendar.google.com
-qa_est_002,QA Estilista 2,56900000002,manicurista,manicure,40,09:00,18:00,"lu,ma,mi,ju,vi,sa",Banco QA,vista,000002,33333333-3,QA Estilista 2,true,qa_cal_e002@group.calendar.google.com
+id,nombre,telefono,rol,especialidades,comision_porcentaje,horario_apertura,horario_cierre,dias_laborales,activo,calendar_id,email
+qa_est_dueña,QA Dueña,56900000099,dueña,corte;color,40,09:00,18:00,"lu,ma,mi,ju,vi,sa",true,,
+qa_est_001,QA Estilista 1,56900000001,peluquera,corte;tintura,40,09:00,18:00,"lu,ma,mi,ju,vi,sa",true,,
+qa_est_002,QA Estilista 2,56900000002,manicurista,manicure,40,09:00,18:00,"lu,ma,mi,ju,vi,sa",true,,

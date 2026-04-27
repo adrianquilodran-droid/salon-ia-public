@@ -20,10 +20,24 @@ def _api(path: str) -> str:
     return f"https://sheets.googleapis.com/v4/spreadsheets/{_sid()}/{path}"
 
 
+def _retry_get(url: str, headers: dict, timeout: int = 30):
+    """GET con retry exponencial para Sheets 429 (quota por minuto)."""
+    import time as _time
+
+    backoffs = [2, 5, 12, 25]
+    for attempt, delay in enumerate([0] + backoffs):
+        if delay:
+            _time.sleep(delay)
+        r = requests.get(url, headers=headers, timeout=timeout)
+        if r.status_code != 429:
+            return r
+    return r  # último, dejar que raise_for_status falle
+
+
 def read_sheet(sheet_name: str, range_suffix: str = "!A1:ZZ") -> List[dict]:
     """Devuelve lista de dicts usando fila 1 como headers."""
     tok = _jwt.get_access_token()
-    r = requests.get(
+    r = _retry_get(
         _api(f"values/{sheet_name}{range_suffix}"),
         headers={"Authorization": f"Bearer {tok}"},
         timeout=30,
@@ -92,7 +106,7 @@ def clear_rows_matching(
     headers), llamar values:batchClear con los rangos por fila.
     """
     tok = _jwt.get_access_token()
-    r = requests.get(
+    r = _retry_get(
         _api(f"values/{sheet_name}!A1:ZZ"),
         headers={"Authorization": f"Bearer {tok}"},
         timeout=30,

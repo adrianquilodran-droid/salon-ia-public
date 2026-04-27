@@ -23,9 +23,23 @@ def _contains_qa(s: str) -> bool:
     return isinstance(s, str) and "qa_" in s.lower()
 
 
+def _is_qa_test_clienta(r: dict) -> bool:
+    """Heurística: clienta creada por handler durante tests QA.
+
+    Identificador: id 'cli...' (no qa_) Y telefono empieza con '5690'/'5691'
+    (los rangos que generan los tests via int(time.time()) % 1000000).
+    """
+    cid = r.get("id", "")
+    tel = r.get("telefono", "")
+    if not cid.startswith("cli") or cid.startswith("qa_"):
+        return False
+    return tel.startswith("5690") or tel.startswith("5691")
+
+
 _PREDICATES: dict[str, Callable[[dict], bool]] = {
     "CLIENTAS": lambda r: _starts_qa(r.get("id", ""))
-    or _starts_qa(r.get("telefono", "")),
+    or _starts_qa(r.get("telefono", ""))
+    or _is_qa_test_clienta(r),
     "ESTILISTAS": lambda r: _starts_qa(r.get("id", "")),
     "SERVICIOS": lambda r: _starts_qa(r.get("id", ""))
     or _starts_qa(r.get("estilista_id", "")),
