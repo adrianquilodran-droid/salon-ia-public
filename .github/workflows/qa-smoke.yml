@@ -1,0 +1,48 @@
+name: QA smoke
+
+# Corre la batería smoke de Capa 1 en cada push a main.
+# IMPORTANTE: requiere que estos secrets estén seteados en el repo:
+#   N8N_BASE_URL, GOOGLE_SPREADSHEET_ID_QA, GOOGLE_SERVICE_ACCOUNT_EMAIL,
+#   GOOGLE_PRIVATE_KEY, VPS_HOST, VPS_USER, VPS_PASS,
+#   QA_DUENA_PHONE, QA_ESTILISTA_PHONE, QA_CLIENTA_PHONE, QA_NUEVA_PHONE.
+# También requiere que el container n8n tenga QA_MODE=true (sino los tests
+# colapsan a invocaciones reales de OpenAI y fallan timeout/asserts).
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+  workflow_dispatch:
+
+jobs:
+  smoke:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Install deps
+        run: pip install -r tests/requirements-test.txt
+
+      - name: Run smoke
+        env:
+          N8N_BASE_URL: ${{ secrets.N8N_BASE_URL }}
+          WF02_WEBHOOK_PATH: /webhook/wf02-router
+          GOOGLE_SPREADSHEET_ID_QA: ${{ secrets.GOOGLE_SPREADSHEET_ID_QA }}
+          GOOGLE_SERVICE_ACCOUNT_EMAIL: ${{ secrets.GOOGLE_SERVICE_ACCOUNT_EMAIL }}
+          GOOGLE_PRIVATE_KEY: ${{ secrets.GOOGLE_PRIVATE_KEY }}
+          VPS_HOST: ${{ secrets.VPS_HOST }}
+          VPS_USER: ${{ secrets.VPS_USER }}
+          VPS_PASS: ${{ secrets.VPS_PASS }}
+          QA_DUENA_PHONE: ${{ secrets.QA_DUENA_PHONE }}
+          QA_ESTILISTA_PHONE: ${{ secrets.QA_ESTILISTA_PHONE }}
+          QA_CLIENTA_PHONE: ${{ secrets.QA_CLIENTA_PHONE }}
+          QA_NUEVA_PHONE: ${{ secrets.QA_NUEVA_PHONE }}
+          QA_MODE: "true"
+          QA_TIMEOUT_SECONDS: "30"
+        working-directory: tests
+        run: pytest -m smoke
