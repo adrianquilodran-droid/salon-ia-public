@@ -3,6 +3,11 @@ credenciales.md
 .env
 .env.*
 !.env.example
+!.env.qa.example
+
+# QA test cache local
+tests/.llm_cache/
+tests/.env.qa
 *.pem
 *.key
 service_account*.json
