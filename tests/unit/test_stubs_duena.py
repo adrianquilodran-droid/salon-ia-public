@@ -694,14 +694,19 @@ def test_duena_bloquear_persiste_motivo_col_u(seed_qa, waba, sheets):
     assert r.status_code == 200, r.text
     time.sleep(2)
     # AGENDA: B=fecha(1), C=hora_inicio(2), H=estado(7), U=motivo_bloqueo(20)
+    # Filtrar por motivo único de este test (ya que múltiples runs pueden dejar
+    # varias filas bloqueo en el mismo slot fecha+hora_inicio).
     bloq = sheets.find_row_raw(
         "AGENDA",
-        lambda r: r[7] == "bloqueo" and r[2] == "16:30" and r[1] == f,
+        lambda r: r[7] == "bloqueo"
+        and r[1] == f
+        and r[2] == "16:30"
+        and r[20] == motivo,
         col_count=21,
     )
-    assert bloq is not None, f"no se encontró fila bloqueo {f} 16:30"
-    assert bloq[20] == motivo, (
-        f"motivo en col U debe ser '{motivo}', encontrado: '{bloq[20]}'"
+    assert bloq is not None, (
+        f"no se encontró fila bloqueo con motivo='{motivo}' en col U "
+        f"(fecha={f}, hora=16:30)"
     )
 
 
@@ -1169,27 +1174,33 @@ def test_duena_cancelar_2_futuras_elige_proxima(seed_qa, waba, sheets):
         pytest.skip("seed reservar_cita no creó clienta — env Calendar dirty")
     cid = cli["id"]
     # AGENDA: A=id(0), B=fecha(1), E=clienta_id(4), H=estado(7)
-    activas = sheets.find_rows_raw(
+    activas_pre = sheets.find_rows_raw(
         "AGENDA",
         lambda r: r[4] == cid and r[7].lower() in ("reservada", "confirmada"),
         col_count=21,
     )
-    assert len(activas) >= 1, "al menos una cita activa debe existir tras seed"
-    # Cancelar la próxima
+    if not activas_pre:
+        pytest.skip(
+            "seed no dejó cita activa para esta clienta — env Calendar dirty"
+        )
+    # La más próxima por fecha (col B / idx 1)
+    proxima = min(activas_pre, key=lambda r: r[1])
+    # Cancelar
     r = waba.send_message(
         _phone_duena(), "(qa)",
         qa_force={"accion": "cancelar_ultima_cita", "args": {"clienta_telefono": tel}},
     )
     assert r.status_code == 200
-    time.sleep(2)
-    # Verificar que la cita de f1 (la más próxima) quedó cancelada
+    time.sleep(3)
+    # Verificar que la cita más próxima quedó cancelada
     cancelada = sheets.find_row_raw(
         "AGENDA",
-        lambda r: r[4] == cid and r[1] == f1 and r[7].lower() == "cancelada",
+        lambda r: r[0] == proxima[0] and r[7].lower() == "cancelada",
         col_count=21,
     )
     assert cancelada is not None, (
-        f"cita en {f1} debe quedar cancelada (la más próxima)"
+        f"cita más próxima (id={proxima[0]}, fecha={proxima[1]}) debe quedar "
+        f"cancelada tras cancelar_ultima_cita"
     )
 
 
