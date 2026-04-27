@@ -18,22 +18,34 @@ pytestmark = [pytest.mark.regression, pytest.mark.llm]
 
 
 def _seed_cita_de_laura(sheets, estilista_id: str) -> str:
+    """Seed cita activa en AGENDA — schema 21 cols (post-migración Lote 1)."""
     cita_id = f"qa_cita_{int(time.time())}"
     fecha = date.today().strftime("%Y-%m-%d")
     sheets.append_rows(
         "AGENDA",
         [
             [
-                cita_id,
-                "qa_cli_laura",
-                "56900000202",
-                estilista_id,
-                "Corte mujer",
-                fecha,
-                "11:00",
-                "30",
-                "activa",
-                "",
+                cita_id,                # A id
+                fecha,                  # B fecha
+                "11:00",                # C hora_inicio
+                "11:30",                # D hora_fin
+                "qa_cli_laura",         # E clienta_id
+                "qa_svc_corte",         # F servicio_id
+                estilista_id,           # G estilista_id
+                "reservada",            # H estado
+                "15000",                # I precio_final
+                "pendiente",            # J forma_pago
+                "",                     # K comprobante_url
+                "FALSE",                # L comprobante_verificado
+                "",                     # M reservado_en
+                "qa_seed",              # N canal_reserva
+                f"qa_seed_{cita_id}",   # O notas
+                "FALSE",                # P recordatorio_24h
+                "FALSE",                # Q recordatorio_2h
+                "",                     # R gcal_event_id
+                "",                     # S no_show
+                "",                     # T bundle_id
+                "",                     # U motivo_bloqueo
             ]
         ],
     )
@@ -71,10 +83,11 @@ def test_estilista_cierra_cita(seed_qa_estilista, sheets):
     )
 
     # PAGOS: fila con monto 35000 + efectivo asociada a la cita
+    # PAGOS schema: id, fecha, cita_id, clienta_id, estilista_id, monto, forma_pago, ...
     row_pago = sheets.find_row(
         "PAGOS",
         lambda r: r.get("cita_id") == cita_id
-        or (r.get("clienta_telefono") == "56900000202"
+        or (r.get("clienta_id") == "qa_cli_laura"
             and "35" in str(r.get("monto", ""))),
     )
     assert row_pago is not None, "no se encontró pago en PAGOS para la cita"

@@ -254,3 +254,52 @@ def run_conversation(
             time.sleep(delay_s)
 
     return results
+
+
+def send_with_confirmation(
+    phone: str,
+    text: str,
+    expect: dict[str, Any],
+    confirmation_text: str = "sí, dale",
+    nombre_perfil: str = "",
+    delay_s: Optional[float] = None,
+    trace_timeout_s: Optional[int] = None,
+) -> list[dict[str, Any]]:
+    """Envía texto en 1 turno; si el bot responde sin haber llamado a la
+    tool esperada (es decir, pide confirmación), envía un 2do turno con
+    "sí, dale" para que ejecute la acción.
+
+    Devuelve la lista completa de turnos (1 o 2).
+    """
+    target_action = expect.get("action_called")
+    # Turno 1: permisivo — solo enviamos sin asserts duros.
+    turn1 = run_conversation(
+        phone=phone,
+        turns=[{"text": text, "expect": {}}],
+        nombre_perfil=nombre_perfil,
+        delay_s=delay_s,
+        trace_timeout_s=trace_timeout_s,
+    )[0]
+    trace1 = turn1.get("trace") or {}
+    accion1 = trace1.get("accion")
+
+    # ¿Ya ejecutó la tool target? Listo.
+    if target_action and accion1 == target_action:
+        # Re-evaluar turno 1 con el expect completo
+        checks, errors = _evaluate_turn(
+            expect, trace1, turn1.get("bot_response")
+        )
+        turn1["checks"] = checks
+        turn1["errors"] = errors
+        turn1["passed"] = turn1["status_code"] == 200 and not errors
+        return [turn1]
+
+    # Turno 2: confirmar
+    turn2 = run_conversation(
+        phone=phone,
+        turns=[{"text": confirmation_text, "expect": expect}],
+        nombre_perfil=nombre_perfil,
+        delay_s=delay_s,
+        trace_timeout_s=trace_timeout_s,
+    )[0]
+    return [turn1, turn2]

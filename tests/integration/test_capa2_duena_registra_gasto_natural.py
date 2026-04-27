@@ -11,7 +11,7 @@ import time
 import pytest
 
 from helpers import waba_simulator
-from helpers.conversation_runner import run_conversation
+from helpers.conversation_runner import run_conversation, send_with_confirmation
 
 pytestmark = [pytest.mark.regression, pytest.mark.llm]
 
@@ -21,24 +21,22 @@ def test_duena_registra_gasto_natural(seed_qa_duena, sheets):
     texto = "Anota gasto 85 mil tinte Schwarzkopf"
     marker = f"qa_marker_{int(time.time())}"
 
-    # ACT — runner multi-turno con un solo turno: deja que el LLM elija tool.
-    results = run_conversation(
+    # ACT — pedido + confirmación opcional (2 turnos automáticos si el bot
+    # pide confirmación antes de ejecutar registrar_gasto).
+    results = send_with_confirmation(
         phone=phone,
-        turns=[
-            {
-                "text": f"{texto} ({marker})",
-                "expect": {
-                    "action_called": "registrar_gasto",
-                    "args_contains": {"monto": 85000},
-                    "response_contains": ["registrad"],  # registrado / registrada
-                    "response_not_contains": ["error", "no pude"],
-                },
-            }
-        ],
+        text=f"{texto} ({marker})",
+        expect={
+            "action_called": "registrar_gasto",
+            "args_contains": {"monto": 85000},
+            "response_contains": ["registrad"],  # registrado / registrada
+            "response_not_contains": ["error", "no pude"],
+        },
+        confirmation_text="sí, confirma",
     )
 
-    # ASSERT — turno OK
-    res = results[0]
+    # ASSERT — el último turno debe haber ejecutado la tool (status 200).
+    res = results[-1]
     assert res["status_code"] == 200, f"WF02 status={res['status_code']}: {res['errors']}"
 
     # ASSERT — side effect en GASTOS. Esta es la verdad de los hechos:

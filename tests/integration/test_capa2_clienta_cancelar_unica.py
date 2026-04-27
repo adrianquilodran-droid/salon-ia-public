@@ -18,24 +18,44 @@ pytestmark = [pytest.mark.regression, pytest.mark.llm]
 
 
 def _seed_cita_activa(sheets, clienta_telefono: str) -> str:
-    """Inserta una cita activa para la clienta; devuelve cita_id."""
+    """Inserta una cita activa para la clienta; devuelve cita_id.
+
+    Schema vigente AGENDA (21 cols A-U) post-migración Lote 1:
+    A=id, B=fecha, C=hora_inicio, D=hora_fin, E=clienta_id,
+    F=servicio_id, G=estilista_id, H=estado, I=precio_final,
+    J=forma_pago, K=comprobante_url, L=comprobante_verificado,
+    M=reservado_en, N=canal_reserva, O=notas,
+    P=recordatorio_24h_enviado, Q=recordatorio_2h_enviado,
+    R=gcal_event_id, S=(reservado/no_show), T=bundle_id,
+    U=motivo_bloqueo.
+    """
     cita_id = f"qa_cita_{int(time.time())}"
     fecha = (date.today() + timedelta(days=4)).strftime("%Y-%m-%d")
-    # Schema mínimo — depende de hoja AGENDA. Si difiere, ajustar headers.
     sheets.append_rows(
         "AGENDA",
         [
             [
-                cita_id,
-                "qa_cli_001",
-                clienta_telefono,
-                "qa_est_001",
-                "Corte mujer",
-                fecha,
-                "11:00",
-                "30",
-                "activa",
-                "",
+                cita_id,                # A id
+                fecha,                  # B fecha
+                "11:00",                # C hora_inicio
+                "11:30",                # D hora_fin
+                "qa_cli_001",           # E clienta_id
+                "qa_svc_corte",         # F servicio_id
+                "qa_est_001",           # G estilista_id
+                "reservada",            # H estado
+                "15000",                # I precio_final
+                "pendiente",            # J forma_pago
+                "",                     # K comprobante_url
+                "FALSE",                # L comprobante_verificado
+                "",                     # M reservado_en
+                "qa_seed",              # N canal_reserva
+                f"qa_seed_{cita_id}",   # O notas (marker para limpieza)
+                "FALSE",                # P recordatorio_24h
+                "FALSE",                # Q recordatorio_2h
+                "",                     # R gcal_event_id
+                "",                     # S no_show
+                "",                     # T bundle_id
+                "",                     # U motivo_bloqueo
             ]
         ],
     )
