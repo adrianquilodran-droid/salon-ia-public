@@ -60,14 +60,48 @@ Caminos para activar Capa 1:
 
 El CI workflow `.github/workflows/qa-smoke.yml` queda listo y arranca cuando Adrián configura los secrets.
 
+## Sprint 2 — Capa 2 conversacional (no ejecutable aún)
+
+Sprint 2 entrega framework + 5 tests integration + 20 stubs. **NO usa el bypass `qa_force`** — postea texto natural y deja que el LLM real (gpt-4.1 para DUEÑA, gpt-4o-mini para resto) decida la `accion`. Validamos status + side effects en Sheets + opcional `bot_response` capturada via trace.
+
+### Cómo correr (cuando QA env esté listo)
+
+```bash
+# Ya con .env.qa configurado y container n8n con QA_MODE=true:
+pytest -m regression                       # los 22 tests Capa 2 + smoke Capa 1
+pytest tests/integration/test_capa2_duena_registra_gasto_natural.py -v
+```
+
+Costo estimado por corrida completa de los 5 tests: **~$1.10 USD** (5 calls a gpt-4.1 + opcional judge en gpt-4o-mini, sin cache). En re-corridas con cache hit baja a ~$0.10. El hook de cost tracking del `conftest` imprime totales al final de la session.
+
+### Pre-requisitos de infra
+
+1. `.env.qa` con `OPENAI_API_KEY`, `QA_DUENA_PHONE`, `QA_ESTILISTA_PHONE`, `QA_CLIENTA_PHONE`, `QA_NUEVA_PHONE`.
+2. Container n8n con WF02 desplegado y env vars QA correspondientes (DUENAS, ESTILISTAS_TELEFONOS, etc.) reconociendo los teléfonos QA.
+3. **Pendiente Sprint 2.5**: instrumentación en WF02 para escribir `/tmp/state/qa_trace/<wa_message_id>.json` con `{exec_id, accion, args, bot_response}` — sin esto el runner devuelve `bot_response=None` y los checks del trace quedan como "no verificable" (los tests aún validan side effects en Sheets, que es la verdad de los hechos).
+4. Decisión pendiente: container QA dedicado vs toggle temporal (ver sección "Decisión arquitectural — container QA"). Mientras no se resuelva, tests Capa 2 corren manualmente o en una ventana específica.
+
+### Helpers nuevos Sprint 2
+
+- `helpers/conversation_runner.py` — `run_conversation(phone, turns, delay_s, trace_timeout_s)` para multi-turno con asserts declarativos por turno.
+- `helpers/llm_judge.py` — `judge(criteria, actual_response)` para validar tono/naturalidad cuando substring no alcanza. Cachea via `llm_cache`.
+- `helpers/html_reporter.py` — stub para post-procesar `pytest --json-report` (Sprint 4 lo enriquece).
+- `state_inspector.read_qa_trace(wa_message_id)` y `get_last_outbound_text(phone)` — contratos de instrumentación a futuro.
+
+### Cost tracking
+
+Cualquier test marcado `@pytest.mark.llm` tiene un hook autouse que cuenta llamadas a `api.openai.com`, lee `usage` y suma costo. Al final del run pytest imprime resumen por modelo. Pricing configurable por env `QA_PRICING_GPT_4_1=2.50,10.00`.
+
 ## Roadmap
 
 | Etapa | Casos | Estado |
 |---|---|---|
-| Smoke (Capa 1) | 17 implementados | ✅ Sprint 1 |
+| Smoke (Capa 1) | 17 implementados | ✅ Sprint 1 (`qa-sprint1`) |
 | Stubs (Capa 1 completo) | 80 con `@skip` | 📋 Sprint 1.5 |
-| Conversacionales | TBD (~50) | ⏳ Sprint 2 |
+| Conversacional (Capa 2) | 5 implementados + 20 stubs | ✅ Sprint 2 (`qa-sprint2`, no ejecutable) |
+| Conversacional completa | ~25 stubs → tests | ⏳ Sprint 2.5 (depende infra QA) |
 | Adversariales | TBD (~30) | ⏳ Sprint 3 |
+| Reporte HTML enriquecido | columnas custom | ⏳ Sprint 4 |
 
 Los stubs tienen nombres descriptivos. Para implementar uno: borrar el `@SKIP`, llenar el body siguiendo el patrón de los smoke tests.
 
