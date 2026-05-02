@@ -12,7 +12,14 @@ Inventario real de hojas Sheets referenciadas en los workflows. Cada hoja se com
 **Estructura usada por el código:** key/value, lee solo cols A y B (parametro / valor). Ignora `descripcion` (col C del schema).
 
 **Keys efectivamente leídas:**
-`SALON_NOMBRE`, `ASISTENTE_NOMBRE`, `SALON_DIRECCION`, `HORARIO_APERTURA`, `HORARIO_CIERRE`, `DIAS_OPERACION`, `SLOT_MINUTOS`, `RESERVA_ANTICIPACION_MIN_DIAS`, `RESERVA_VENTANA_MAX_DIAS`, `RECORDATORIOS_ACTIVOS`, `RECORDATORIO_CITA_HORAS_PREVIAS`, `VUELVE_PRONTO_ACTIVO`, `INSTAGRAM_HANDLE`, `DIRECTORIO_WHATSAPP`.
+`SALON_NOMBRE`, `ASISTENTE_NOMBRE`, `SALON_DIRECCION`, `HORARIO_APERTURA`, `HORARIO_CIERRE`, `DIAS_OPERACION`, `SLOT_MINUTOS`, `RESERVA_ANTICIPACION_MIN_DIAS`, `RESERVA_VENTANA_MAX_DIAS`, `RECORDATORIOS_ACTIVOS`, `RECORDATORIO_CITA_HORAS_PREVIAS`, `VUELVE_PRONTO_ACTIVO`, `INSTAGRAM_HANDLE`, `DIRECTORIO_WHATSAPP`, `HISTORIAL_TTL_MINUTOS`, `HISTORIAL_MAX_MENSAJES`, `HISTORIAL_MENSAJES_AL_LLM`.
+
+**Defaults defensivos en código (si la key falta en la sheet):**
+- `HISTORIAL_TTL_MINUTOS` → `30`
+- `HISTORIAL_MAX_MENSAJES` → `40`
+- `HISTORIAL_MENSAJES_AL_LLM` → `15`
+
+Las 3 últimas keys fueron agregadas a la hoja por `scripts/applied_patches/_lote3_fix31.py` (idempotente, ya aplicado el 2026-04-28). Si la sheet de un nuevo salón no las tiene, el código sigue funcionando con los defaults — pero la regla DURA #1 (cero hardcode) exige tenerlas como filas en la hoja para customizar por salón.
 
 ---
 
