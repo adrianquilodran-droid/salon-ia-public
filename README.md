@@ -25,7 +25,7 @@ Sistema multi-tenant para peluquerías y salones de belleza en Chile. Atiende cl
 
 ## Stack
 
-n8n 1.91 · PostgreSQL 16 · Google Sheets (Service Account JWT) · WABA Cloud API v21 · Instagram Business Login · OpenAI GPT-4.1 / 4.1-mini · Ideogram v3 · Easypanel (Contabo VPS)
+n8n 1.91 · PostgreSQL 16 · Google Sheets (Service Account JWT) · WABA Cloud API v21 · Instagram Business Login · DeepSeek v4-pro / v4-flash (chat, OpenAI-compatible) + OpenAI GPT-4o (Vision) · Ideogram v3 · Easypanel (Contabo VPS)
 
 ## Multi-tenant desde el día 1
 

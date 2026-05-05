@@ -53,11 +53,21 @@ Google Cloud Console → nuevo proyecto → habilitar Sheets API y Drive API →
 
 ---
 
-## 4. OpenAI
+## 4. LLM — DeepSeek (chat) + OpenAI (Vision/Whisper/Embeddings)
+
+A partir de la migración LLM (mayo 2026), los 4 agentes conversacionales (DUEÑA, ESTILISTA, CLIENTA, NUEVA) usan **DeepSeek** vía endpoint OpenAI-compatible. **Vision** (caption IG en WF08, futuro OCR de comprobantes) sigue en **OpenAI** porque DeepSeek no expone modelos multimodales equivalentes.
 
 | Variable | Descripción |
 |---|---|
-| `OPENAI_API_KEY` | `sk-...` (plan con GPT-4o + GPT-4o-mini + Vision + Images) |
+| `DEEPSEEK_API_KEY` | `sk-...` (https://platform.deepseek.com/api_keys) — usado por agentes WF02 |
+| `DEEPSEEK_MODEL_DUENA` | default `deepseek-v4-pro` |
+| `DEEPSEEK_MODEL_ESTILISTA` | default `deepseek-v4-flash` |
+| `DEEPSEEK_MODEL_CLIENTA` | default `deepseek-v4-flash` |
+| `DEEPSEEK_MODEL_NUEVA` | default `deepseek-v4-flash` |
+| `DEEPSEEK_MODEL_DEFAULT` | fallback común si los específicos no están |
+| `OPENAI_API_KEY` | `sk-...` — sigue requerida para Vision (WF08 caption + futuro WF05 comprobantes) |
+
+Endpoint DeepSeek: `https://api.deepseek.com/v1/chat/completions` (drop-in compatible con OpenAI chat/completions, incluyendo `tools` / `tool_choice`).
 
 ---
 

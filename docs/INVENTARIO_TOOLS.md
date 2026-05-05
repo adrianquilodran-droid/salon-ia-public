@@ -1,12 +1,14 @@
 # INVENTARIO_TOOLS — SalónOS
 
-Inventario real de tools por agente, leído desde `workflows/WF02_router_roles.json`. Cada agente es un Code node con array `tools[]` que se pasa a OpenAI con `tool_choice: 'auto'`. La acción devuelta entra al `Switch acción` y enruta a un handler específico (`Handler {nombre_tool}`).
+Inventario real de tools por agente, leído desde `workflows/WF02_router_roles.json`. Cada agente es un Code node con array `tools[]` que se pasa al LLM con `tool_choice: 'auto'`. La acción devuelta entra al `Switch acción` y enruta a un handler específico (`Handler {nombre_tool}`).
 
-Modelo OpenAI por agente (env vars con fallback `OPENAI_MODEL_DEFAULT`, default literal `gpt-4.1` o `gpt-4.1-mini`):
-- DUEÑA → `OPENAI_MODEL_DUENA` (default `gpt-4.1`), temp 0.3
-- ESTILISTA → `OPENAI_MODEL_ESTILISTA` (default `gpt-4.1-mini`), temp 0.3
-- CLIENTA → `OPENAI_MODEL_CLIENTA` (default `gpt-4.1-mini`), temp 0.4
-- NO_REGISTRADA → `OPENAI_MODEL_NUEVA` (default `gpt-4.1-mini`), temp 0.4
+**Migración mayo 2026: OpenAI → DeepSeek (chat).** Endpoint OpenAI-compatible `https://api.deepseek.com/v1/chat/completions`. Tool calling soportado idéntico. Vision sigue en OpenAI (WF08).
+
+Modelo DeepSeek por agente (env vars con fallback `DEEPSEEK_MODEL_DEFAULT`, default literal `deepseek-v4-pro` o `deepseek-v4-flash`):
+- DUEÑA → `DEEPSEEK_MODEL_DUENA` (default `deepseek-v4-pro`), temp 0.3
+- ESTILISTA → `DEEPSEEK_MODEL_ESTILISTA` (default `deepseek-v4-flash`), temp 0.3
+- CLIENTA → `DEEPSEEK_MODEL_CLIENTA` (default `deepseek-v4-flash`), temp 0.4
+- NO_REGISTRADA → `DEEPSEEK_MODEL_NUEVA` (default `deepseek-v4-flash`), temp 0.4
 
 ---
 

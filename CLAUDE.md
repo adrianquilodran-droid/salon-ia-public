@@ -23,7 +23,8 @@ Los **3 pilares MVP** son agenda conversacional, control de caja y difusión en 
 | Datos del negocio | Google Sheets (Service Account JWT firmado en Code node) |
 | WhatsApp | **WABA Cloud API** (graph.facebook.com) |
 | Instagram | Business Login API (graph.instagram.com) |
-| LLM | OpenAI GPT-4o / 4o-mini con tool calling |
+| LLM (chat / agentes) | DeepSeek `deepseek-v4-pro` / `deepseek-v4-flash` con tool calling (endpoint OpenAI-compatible) |
+| LLM (Vision / OCR) | OpenAI GPT-4o (caption IG, futuro OCR comprobantes) |
 | Imagen | Ideogram v3 (promociones) + foto real de la estilista (antes/después) |
 | Hosting | Easypanel sobre VPS Contabo (proyecto separado del voleibol) |
 
@@ -72,7 +73,7 @@ Al escribir código que toque alguno de estos, mencionalo explícitamente en el 
 
 - **Idioma:** español en código, commits, docs, comentarios y textos del bot. Textos de Camila en español chileno natural, sin modismos exagerados.
 - **Nombres de hojas:** MAYÚSCULAS, sin tildes (`CONFIGURACION`, `CLIENTAS`, `AGENDA`).
-- **Nombres de tools OpenAI:** snake_case en español (`consultar_disponibilidad`, `reservar_cita`, `cancelar_cita`).
+- **Nombres de tools (LLM):** snake_case en español (`consultar_disponibilidad`, `reservar_cita`, `cancelar_cita`).
 - **Commits:** imperativo, descriptivo, en español. Ej: `feat(wf01): agrega webhook entrypoint y router por rol`.
 
 ## Dónde vive el contexto
