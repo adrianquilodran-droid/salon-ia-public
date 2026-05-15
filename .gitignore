@@ -48,3 +48,6 @@ logs/
 
 # Claude Code local config
 .claude/
+
+# Backups locales de workflows generados por patches
+workflows/*.bak_*

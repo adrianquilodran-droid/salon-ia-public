@@ -1,0 +1,96 @@
+[
+  {
+    "name": "reprogramacion_cita",
+    "status": "APPROVED",
+    "language": "es",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hola {{1}}, te escribo de {{2}}. Tu cita de {{3}} del {{4}} con {{5}} tiene que reagendarse por un imprevisto. Por favor, respondé este mensaje con un horario que te acomode y buscamos un nuevo día. ¡Gracias por la paciencia!",
+        "example": {
+          "body_text": [
+            [
+              "María",
+              "Estilo y Color",
+              "Corte mujer",
+              "viernes 25 de abril a las 15:00",
+              "Valentina"
+            ]
+          ]
+        }
+      }
+    ],
+    "id": "26676724295300490"
+  },
+  {
+    "name": "vuelve_pronto",
+    "status": "APPROVED",
+    "language": "es",
+    "category": "MARKETING",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hola {{1}} 💇‍♀️ Ya pasaron {{3}} desde tu última visita a {{2}}. Te queremos de vuelta 💖 Respondé este mensaje para agendar tu próxima hora.",
+        "example": {
+          "body_text": [
+            [
+              "María",
+              "Estilo y Color",
+              "4 semanas"
+            ]
+          ]
+        }
+      }
+    ],
+    "id": "886631221052314"
+  },
+  {
+    "name": "recordatorio_cita_2h",
+    "status": "APPROVED",
+    "language": "es",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hola {{1}}, te esperamos en {{5}} en 2 horas ⏰ Tu hora de {{2}} es hoy {{3}} a las {{4}}. ¡Nos vemos!",
+        "example": {
+          "body_text": [
+            [
+              "María",
+              "corte y color",
+              "hoy",
+              "15:30",
+              "Estilo y Color"
+            ]
+          ]
+        }
+      }
+    ],
+    "id": "4155430861375590"
+  },
+  {
+    "name": "recordatorio_cita_24h",
+    "status": "APPROVED",
+    "language": "es",
+    "category": "UTILITY",
+    "components": [
+      {
+        "type": "BODY",
+        "text": "Hola {{1}} 👋 Te recordamos tu hora para {{2}} mañana {{3}} a las {{4}} en {{5}}. Si no podés venir, avisanos con tiempo respondiendo este mensaje. ¡Te esperamos!",
+        "example": {
+          "body_text": [
+            [
+              "María",
+              "corte y color",
+              "viernes 24 de abril",
+              "15:30",
+              "Estilo y Color"
+            ]
+          ]
+        }
+      }
+    ],
+    "id": "1457312082555442"
+  }
+]
