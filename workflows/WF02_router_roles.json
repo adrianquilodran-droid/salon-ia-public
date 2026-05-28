@@ -911,7 +911,7 @@
     },
     {
       "parameters": {
-        "jsCode": "// Bypass del LLM: si llega foto o si hay state pendiente y el user dice sí/no claramente,\n// rutear directo al Handler correspondiente sin consultar al agente.\nconst j = $input.first().json;\nconst txt = String(j.texto || '').toLowerCase().trim().replace(/[.!,?¿¡]+$/,'');\nconst hasPending = !!(j.contexto && j.contexto.pub_ig_pendiente && j.contexto.pub_ig_pendiente.caption);\n\nlet _route = 'agent';\nif (j.imagen_id) {\n  _route = 'publicar_instagram';\n} else if (hasPending) {\n  // Patrones de aprobación\n  if (/^(s[ií]+|si|ok|dale|publica|publicala|publicalo|publ[ií]calo|publ[ií]cala|conf[ií]rmo|conf[ií]rmalo|aprobado|aprueba|listo|s[uú]bela|s[uú]belo|sube|publ[ií]calo ya)$/.test(txt) || /^(publica|sube|public[aá]l[oa]|dale)\b/.test(txt)) {\n    _route = 'publicar_ig_confirmado';\n  } else if (/^(no|nope|cancela|cancelala|cancelalo|descarta|descartala|descartalo|borra|borrala|borralo|elimina|olv[ií]dalo)$/.test(txt) || /^(no |cancela|descarta|borra|elimina)\b/.test(txt)) {\n    _route = 'descartar_publicacion_ig';\n  }\n}\nreturn [{ json: { ...j, _early_route: _route } }];\n"
+        "jsCode": "// Bypass del LLM: si llega foto, si hay state pendiente y el user dice sí/no claramente,\n// o si user invoca el flujo de validación de contactos, rutear directo al Handler.\nconst _fs = require('fs');\nconst _path = require('path');\nconst j = $input.first().json;\nconst txt = String(j.texto || '').toLowerCase().trim().replace(/[.!,?¿¡]+$/,'');\nconst hasPending = !!(j.contexto && j.contexto.pub_ig_pendiente && j.contexto.pub_ig_pendiente.caption);\nconst phone = String(j.de || '').replace(/\\D/g, '');\nconst valStateFile = _path.join('/tmp/state', 'validacion_contactos_' + phone + '.json');\nlet valStateExists = false;\ntry { valStateExists = _fs.existsSync(valStateFile); } catch (_e) {}\n\nlet _route = 'agent';\nif (j.imagen_id) {\n  _route = 'publicar_instagram';\n} else if (hasPending) {\n  if (/^(s[ií]+|si|ok|dale|publica|publicala|publicalo|publ[ií]calo|publ[ií]cala|conf[ií]rmo|conf[ií]rmalo|aprobado|aprueba|listo|s[uú]bela|s[uú]belo|sube|publ[ií]calo ya)$/.test(txt) || /^(publica|sube|public[aá]l[oa]|dale)/.test(txt)) {\n    _route = 'publicar_ig_confirmado';\n  } else if (/^(no|nope|cancela|cancelala|cancelalo|descarta|descartala|descartalo|borra|borrala|borralo|elimina|olv[ií]dalo)$/.test(txt) || /^(no |cancela|descarta|borra|elimina)/.test(txt)) {\n    _route = 'descartar_publicacion_ig';\n  }\n} else {\n  // Flujo validación contactos (one-off, eliminar cuando termine)\n  const isStart = /^(validar contactos?|iniciar validaci[oó]n|validar mis contactos?)$/.test(txt);\n  const isResume = /^(continuar contactos?|seguir contactos?|continuar validaci[oó]n)$/.test(txt);\n  const isExit = /^(salir|terminar|stop|pausa)$/.test(txt);\n  const isAnswer = /^(s[ií]+|si|claro|dale|por supuesto|no|nop|nope|negativo|no s[eé]|no se|ni idea|no recuerdo|tal vez|capaz|saltar|skip|pasa|siguiente)$/.test(txt);\n  if (isStart || isResume || (valStateExists && (isAnswer || isExit))) {\n    _route = 'validar_contacto';\n  }\n}\nreturn [{ json: { ...j, _early_route: _route } }];\n"
       },
       "name": "Ruteo temprano",
       "type": "n8n-nodes-base.code",
@@ -994,6 +994,29 @@
                 "combinator": "and"
               },
               "renameOutput": true
+            },
+            {
+              "conditions": {
+                "options": {
+                  "caseSensitive": true,
+                  "leftValue": "",
+                  "typeValidation": "loose"
+                },
+                "conditions": [
+                  {
+                    "id": "early-validar",
+                    "leftValue": "={{ $json._early_route }}",
+                    "rightValue": "validar_contacto",
+                    "operator": {
+                      "type": "string",
+                      "operation": "equals"
+                    }
+                  }
+                ],
+                "combinator": "and"
+              },
+              "renameOutput": true,
+              "outputKey": "validar_contacto"
             }
           ]
         },
@@ -1022,6 +1045,19 @@
       "position": [
         2900,
         1850
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handler: validar_contacto — flujo conversacional one-off para validar IMPORT_CONTACTOS.\n// State en /tmp/state/validacion_contactos_<phone>.json\n// IMPORT_CONTACTOS layout: fila 1 = instrucciones, fila 2 = headers, datos desde fila 3.\n//   col A = nombre, col B = telefono, col C = es_clienta, col D = notas\n\nconst _fs = require('fs');\nconst _path = require('path');\nconst _crypto = require('crypto');\n\nconst STATE_DIR = '/tmp/state';\ntry { _fs.mkdirSync(STATE_DIR, { recursive: true }); } catch (_e) {}\n\nfunction _b64u(b) { const s = (typeof b === 'string' ? Buffer.from(b) : b).toString('base64'); return s.split('+').join('-').split('/').join('_').split('=').join(''); }\nasync function _getToken() {\n  const now = Math.floor(Date.now() / 1000);\n  const h = _b64u(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));\n  const c = _b64u(JSON.stringify({\n    iss: $env.GOOGLE_SERVICE_ACCOUNT_EMAIL,\n    scope: 'https://www.googleapis.com/auth/spreadsheets',\n    aud: 'https://oauth2.googleapis.com/token',\n    iat: now, exp: now + 3600,\n  }));\n  const PK = ($env.GOOGLE_PRIVATE_KEY || '').replace(/\\\\n/g, '\\n');\n  const signer = _crypto.createSign('RSA-SHA256'); signer.update(h + '.' + c);\n  const jwt = h + '.' + c + '.' + _b64u(signer.sign(PK));\n  const r = await this.helpers.httpRequest({ method: 'POST', url: 'https://oauth2.googleapis.com/token', headers: { 'Content-Type': 'application/x-www-form-urlencoded' }, body: 'grant_type=urn:ietf:params:oauth:grant-type:jwt-bearer&assertion=' + jwt });\n  return (typeof r === 'string' ? JSON.parse(r) : r).access_token;\n}\n\nconst j = $input.first().json;\nconst phone = String(j.de || '').replace(/\\D/g, '');\nconst stateFile = _path.join(STATE_DIR, 'validacion_contactos_' + phone + '.json');\nconst txt = String(j.texto || '').toLowerCase().trim().replace(/[.!,?¿¡]+$/,'');\nconst sid = $env.GOOGLE_SPREADSHEET_ID;\nconst SHEET = 'IMPORT_CONTACTOS';\n\n// Cargar state si existe\nlet state = null;\ntry {\n  if (_fs.existsSync(stateFile)) state = JSON.parse(_fs.readFileSync(stateFile, 'utf8'));\n} catch (_e) { state = null; }\n\nconst tok = await _getToken.call(this);\n\n// Helper: lee TODO IMPORT_CONTACTOS (necesario una sola vez para saber total)\nasync function _readAll() {\n  const url = 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/' + SHEET + '!A3:D';\n  const r = await this.helpers.httpRequest({ method: 'GET', url, headers: { Authorization: 'Bearer ' + tok }, json: true });\n  return (r && r.values) || [];\n}\n\n// Helper: lee una sola fila (idx 0-based en datos = fila 3 en sheet)\nasync function _readRow(idx) {\n  const sheetRow = idx + 3;\n  const url = 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/' + SHEET + '!A' + sheetRow + ':D' + sheetRow;\n  const r = await this.helpers.httpRequest({ method: 'GET', url, headers: { Authorization: 'Bearer ' + tok }, json: true });\n  const v = (r && r.values && r.values[0]) || [];\n  return { nombre: v[0] || '', tel: v[1] || '', es_clienta: v[2] || '', notas: v[3] || '' };\n}\n\n// Helper: escribe respuesta en col C\nasync function _writeAnswer(idx, ans) {\n  const sheetRow = idx + 3;\n  const url = 'https://sheets.googleapis.com/v4/spreadsheets/' + sid + '/values/' + SHEET + '!C' + sheetRow + '?valueInputOption=USER_ENTERED';\n  await this.helpers.httpRequest({\n    method: 'PUT', url,\n    headers: { Authorization: 'Bearer ' + tok, 'Content-Type': 'application/json' },\n    body: JSON.stringify({ values: [[ans]] }),\n  });\n}\n\nfunction _saveState() {\n  _fs.writeFileSync(stateFile, JSON.stringify(state));\n}\n\nfunction _deleteState() {\n  try { _fs.unlinkSync(stateFile); } catch (_e) {}\n}\n\nfunction _renderPrompt(row, idx, total) {\n  const restantes = total - idx;\n  return (idx + 1) + '/' + total + ' (' + restantes + ' por revisar):\\n\\n' +\n    '👤 ' + (row.nombre || '(sin nombre)') + '\\n' +\n    '📞 ' + row.tel + '\\n\\n' +\n    '¿Es clienta del salón?\\n' +\n    'Responde: *sí* / *no* / *no sé* / *saltar* / *salir*';\n}\n\n// Comandos\nconst isStart = /^(validar contactos?|iniciar validaci[oó]n|validar mis contactos?)$/.test(txt);\nconst isResume = /^(continuar contactos?|seguir contactos?|continuar validaci[oó]n)$/.test(txt);\nconst isExit = /^(salir|terminar|stop|pausa)$/.test(txt);\nconst isSkip = /^(saltar|skip|pasa|siguiente)$/.test(txt);\nconst isYes = /^(s[ií]+|si|claro|dale|por supuesto)$/.test(txt);\nconst isNo = /^(no|nop|nope|negativo)$/.test(txt);\nconst isDontKnow = /^(no s[eé]|no se|ni idea|no recuerdo|tal vez|capaz)$/.test(txt);\n\nlet respuesta = '';\n\n// CASE 1: Iniciar nueva validación\nif (isStart) {\n  const all = await _readAll.call(this);\n  const total = all.length;\n  if (total === 0) {\n    respuesta = 'La pestaña IMPORT_CONTACTOS está vacía. No hay contactos para validar.';\n  } else {\n    // Buscar primer idx no respondido\n    let startIdx = 0;\n    for (let i = 0; i < all.length; i++) {\n      if (!String(all[i][2] || '').trim()) { startIdx = i; break; }\n      if (i === all.length - 1) startIdx = all.length; // todos respondidos\n    }\n    if (startIdx >= total) {\n      respuesta = '¡Todos los contactos ya están validados! 🎉\\nTotal: ' + total;\n    } else {\n      state = { idx: startIdx, total, started_at: new Date().toISOString(), counts: { 'sí': 0, 'no': 0, 'no sé': 0, saltados: 0 } };\n      _saveState();\n      const row = await _readRow.call(this, startIdx);\n      respuesta = '¡Empezamos validación! 👇\\n\\n' + _renderPrompt(row, startIdx, total);\n    }\n  }\n}\n// CASE 2: Continuar validación\nelse if (isResume && state) {\n  const row = await _readRow.call(this, state.idx);\n  respuesta = 'Retomando 👇\\n\\n' + _renderPrompt(row, state.idx, state.total);\n}\nelse if (isResume && !state) {\n  respuesta = 'No tienes una validación en curso. Escribe *validar contactos* para empezar.';\n}\n// CASE 3: Salir\nelse if (isExit && state) {\n  const c = state.counts || {};\n  const procesadas = (c['sí']||0) + (c['no']||0) + (c['no sé']||0);\n  _deleteState();\n  respuesta = 'Pausado ⏸️\\n\\nVas en ' + state.idx + '/' + state.total + ':\\n' +\n    '• sí: ' + (c['sí']||0) + '\\n' +\n    '• no: ' + (c['no']||0) + '\\n' +\n    '• no sé: ' + (c['no sé']||0) + '\\n' +\n    '• saltadas: ' + (c.saltados||0) + '\\n\\n' +\n    'Escribe *continuar contactos* cuando quieras seguir.';\n}\n// CASE 4: Respuesta válida con state activo\nelse if (state && (isYes || isNo || isDontKnow || isSkip)) {\n  let ans = '';\n  if (isYes) { ans = 'sí'; state.counts['sí'] = (state.counts['sí']||0) + 1; }\n  else if (isNo) { ans = 'no'; state.counts['no'] = (state.counts['no']||0) + 1; }\n  else if (isDontKnow) { ans = 'no sé'; state.counts['no sé'] = (state.counts['no sé']||0) + 1; }\n  else if (isSkip) { state.counts.saltados = (state.counts.saltados||0) + 1; }\n  if (ans) {\n    await _writeAnswer.call(this, state.idx, ans);\n  }\n  state.idx = state.idx + 1;\n  if (state.idx >= state.total) {\n    const c = state.counts;\n    _deleteState();\n    respuesta = '🎉 ¡Listo! Terminaste de validar los ' + state.total + ' contactos.\\n\\n' +\n      'Resumen:\\n' +\n      '• sí (clientas): ' + (c['sí']||0) + '\\n' +\n      '• no: ' + (c['no']||0) + '\\n' +\n      '• no sé: ' + (c['no sé']||0) + '\\n' +\n      '• saltadas: ' + (c.saltados||0) + '\\n\\n' +\n      'Adrián va a migrar las marcadas como *sí* a la base de clientas.';\n  } else {\n    _saveState();\n    const row = await _readRow.call(this, state.idx);\n    const eco = ans ? ('Guardado: *' + ans + '*\\n\\n') : 'Saltada.\\n\\n';\n    respuesta = eco + _renderPrompt(row, state.idx, state.total);\n  }\n}\n// CASE 5: respuesta sin state (orphan) — ignorar\nelse {\n  respuesta = 'No reconocí el comando. Si quieres empezar/continuar la validación de contactos, escribe *validar contactos* o *continuar contactos*.';\n}\n\nreturn [{ json: { ...j, accion: 'responder_texto', respuesta_texto: respuesta } }];\n"
+      },
+      "id": "handler-validar-contacto",
+      "name": "Handler validar_contacto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3050,
+        200
       ]
     }
   ],
@@ -1527,6 +1563,13 @@
         ],
         [
           {
+            "node": "Handler validar_contacto",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
             "node": "Leer historial",
             "type": "main",
             "index": 0
@@ -1535,6 +1578,17 @@
       ]
     },
     "Handler cancelar_citas_dia": {
+      "main": [
+        [
+          {
+            "node": "Guardar historial",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Handler validar_contacto": {
       "main": [
         [
           {
